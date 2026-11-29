@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name        Toolkit VioEdu Violympic by Từ Hưng 8A2 pro vip (v12.4.8 Full + Cập nhật từ xa + Quét đề OCR ảnh + Chụp không trắng + Kết nối ổn định)
+// @name        Toolkit VioEdu Violympic by Từ Hưng 8A2 pro vip (v12.4.14 Full + Tự làm tất cả + Tự xác nhận + Suy nghĩ kỹ + Key VIP + Tự chọn đáp án (VIP) + Cập nhật từ xa + Quét đề OCR ảnh + Chụp không trắng + Kết nối ổn định)
 // @namespace   local.gemini.vio.redesigned.ultra
-// @version     12.4.8
+// @version     12.4.14
 // @description big update
 // @match       https://vio.edu.vn/*
 // @match       https://www.vio.edu.vn/*
@@ -14,8 +14,8 @@
 // @grant       GM_deleteValue
 // @grant       GM_info
 // @grant       GM_openInTab
-// @updateURL   https://github.com/zzbinzee06-dev/hack-violypic/raw/refs/heads/main/12.4.8.user.js
-// @downloadURL https://github.com/zzbinzee06-dev/hack-violypic/raw/refs/heads/main/12.4.8.user.js
+// @updateURL   https://raw.githubusercontent.com/zzbinzee06-dev/hack-violypic/refs/heads/main/12.4.14.user.js
+// @downloadURL https://raw.githubusercontent.com/zzbinzee06-dev/hack-violypic/refs/heads/main/12.4.14.user.js
 // @connect     generativelanguage.googleapis.com
 // @connect     firebasedatabase.app
 // @connect     *
@@ -33,11 +33,10 @@
     const MASTER_HASH = "112da6872bacd59423b535f3a1e55c7530330cfdcdb16745ed6a7a5b12c95cf4";
 
     // ===== PHIÊN BẢN & CẬP NHẬT TỪ XA =====
-    const FALLBACK_VERSION = "12.4.8";
+    const FALLBACK_VERSION = "12.4.14";
     const CURRENT_VERSION = (typeof GM_info !== "undefined" && GM_info.script && GM_info.script.version) || FALLBACK_VERSION;
     // Link tải bản mới (đặt cố định trong script, KHÔNG lấy từ Firebase để tránh bị kẻ xấu đổi link).
-    // Điền link file .user.js đã host, ví dụ: "https://raw.githubusercontent.com/ten/repo/main/vio-toolkit.user.js"
-    const UPDATE_URL = "";
+    const UPDATE_URL = "https://raw.githubusercontent.com/zzbinzee06-dev/hack-violypic/refs/heads/main/12.4.14.user.js";
     const VER_RE = /^\d+(\.\d+){0,3}$/;
     function parseVer(v) { return String(v || "0").replace(/^v/i, "").split(".").map(n => parseInt(n, 10) || 0); }
     function cmpVer(a, b) {
@@ -65,20 +64,60 @@
         }
     };
 
-    // JSON.parse an toàn: dữ liệu localStorage hỏng sẽ không làm sập cả script
     function safeJSON(key) {
-        try { return JSON.parse(localStorage.getItem(key)); } catch (e) { return null; }
+        try {
+            const raw = store.get(key, null);
+            if (raw !== null && raw !== undefined) {
+                return typeof raw === "string" ? JSON.parse(raw) : raw;
+            }
+            return JSON.parse(localStorage.getItem(key));
+        } catch (e) { return null; }
+    }
+
+    function saveJSON(key, obj) {
+        const str = JSON.stringify(obj);
+        store.set(key, str);
+        try { localStorage.setItem(key, str); } catch (e) {}
     }
 
     function readSession() {
         try {
-            const x = JSON.parse(store.get("gvh_session", "null"));
+            const raw = store.get("gvh_session", "null");
+            const x = typeof raw === "string" ? JSON.parse(raw) : raw;
             if (x && (x.type === "admin" || (x.type === "key" && x.key))) return x;
         } catch (e) {}
         return null;
     }
     const SESSION = readSession();
     let UNLOCKED = !!SESSION;
+
+    // ===== CẤP VIP: chỉ Key VIP và Admin mới có nút 🎯 Tự chọn =====
+    const FORCED_VIP_KEYS = ["thung8a2"];
+    function isVipData(keyName, data) {
+        if (FORCED_VIP_KEYS.includes(String(keyName || "").toLowerCase())) return true;
+        return !!data && data.vip === true;
+    }
+    function sessionIsVip(s) {
+        if (!s) return false;
+        if (s.type === "admin") return true;
+        return FORCED_VIP_KEYS.includes(String(s.key || "").toLowerCase()) || s.vip === true;
+    }
+    let IS_VIP = sessionIsVip(SESSION);
+    function applyVipUI() {
+        const show = (id, on) => { const el = document.getElementById(id); if (el) el.style.display = on ? "" : "none"; };
+        show("gvh-auto", IS_VIP);
+        show("gvh-auto-all", IS_VIP);
+        show("gvh-auto-group", IS_VIP);
+        const who = document.getElementById("gvh-who");
+        const s = readSession();
+        if (who && s) who.textContent = s.type === "admin" ? "👑 Admin" : "🔑 " + String(s.key || "") + (IS_VIP ? " • ⭐ VIP" : "");
+    }
+    function setVip(on) {
+        IS_VIP = !!on;
+        const s = readSession();
+        if (s && s.type !== "admin" && !!s.vip !== IS_VIP) { s.vip = IS_VIP; store.set("gvh_session", JSON.stringify(s)); }
+        applyVipUI();
+    }
 
     let API_KEY = store.get("gvh_api_key", "");
     let MODEL = store.get("gvh_model", "gemini-3.5-flash-lite");
@@ -102,24 +141,20 @@
     let BORDER_RADIUS = savedAppearance.radius;
     let PANEL_SCALE = savedAppearance.scale || "1";
 
-    let savedShortcut = safeJSON("gvh_shortcut_obj") || { code: "Space", display: "Ctrl + Space" };
+    let savedShortcut = safeJSON("gvh_shortcut_obj") || { code: "Space", display: "Ctrl + Space", ctrl: true, alt: false, shift: false };
     let TOGGLE_SHORTCUT = savedShortcut;
 
-    const PINNED_LINK = "https://raw.githubusercontent.com/zzbinzee06-dev/hack-violypic/main/12.4.8.2.user.js";
+    const PINNED_LINK = UPDATE_URL;
     const GEMINI_GUIDE_LINK = "https://www.youtube.com/watch?v=ag0bHshpQ4U";
-    // Danh sách ghi chú ghim mặc định (luôn nằm trên cùng, không xóa được)
     const PINNED_NOTES = [
         { text: "📌 Link cập nhật script:\n" + PINNED_LINK, time: "Đã ghim", pinned: true },
         { text: "🔑 Cách lấy API key Gemini miễn phí (xem video hướng dẫn):\n" + GEMINI_GUIDE_LINK, time: "Đã ghim", pinned: true }
     ];
-    let defaultNotes = PINNED_NOTES.slice();
     let savedNotes = safeJSON("gvh_notes");
-    let NOTES = (savedNotes && savedNotes.length > 0) ? savedNotes : defaultNotes;
-    // Xóa ghi chú API mặc định cũ (nếu còn lưu từ bản trước)
+    let NOTES = (Array.isArray(savedNotes) && savedNotes.length > 0) ? savedNotes : PINNED_NOTES.slice();
     NOTES = NOTES.filter(n => !(n && n.time === "Hệ thống" && String(n.text).startsWith("⚡ CÁCH LẤY GEMINI API RIÊNG")));
-    // Luôn dùng đúng bộ ghi chú ghim mới nhất (người dùng cũ cũng được thêm ghi chú mới) và luôn nằm trên cùng
     NOTES = [...PINNED_NOTES, ...NOTES.filter(n => n && !n.pinned)];
-    localStorage.setItem("gvh_notes", JSON.stringify(NOTES));
+    saveJSON("gvh_notes", NOTES);
 
     const THEMES = {
         blue: { primary: "#2563eb", light: "#60a5fa", grad1: "#3b82f6", grad2: "#1d4ed8", glow: "rgba(59, 130, 246, 0.35)", bgCard: "rgba(30, 41, 59, 0.6)" },
@@ -142,12 +177,12 @@
         return THEMES[CURRENT_THEME] || THEMES.blue;
     }
 
-    const style = document.createElement("style");
-    style.id = "gvh-dynamic-style";
+    const gvhStyleEl = document.createElement("style");
+    gvhStyleEl.id = "gvh-dynamic-style";
 
     function updateThemeStyles() {
         const t = getThemeColors();
-        style.textContent = `
+        gvhStyleEl.textContent = `
             @keyframes gvhPulse {
                 0% { box-shadow: 0 0 0 0 ${t.glow}; }
                 70% { box-shadow: 0 0 0 14px rgba(0, 0, 0, 0); }
@@ -193,6 +228,8 @@
                 transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.3s, border-color 0.3s;
             }
             #gvh-button:active { cursor: grabbing; transform: scale(0.9); }
+            #gvh-button svg { pointer-events: none; filter: drop-shadow(0 0 6px ${t.glow}); transition: transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1); }
+            #gvh-button:hover svg { transform: rotate(90deg) scale(1.08); }
             #gvh-button:hover {
                 background: linear-gradient(135deg, ${t.grad1}, ${t.grad2});
                 color: #ffffff; border-color: rgba(255, 255, 255, 0.5); transform: scale(1.1);
@@ -259,11 +296,11 @@
 
             #gvh-nav-tabs {
                 display: flex; background: rgba(15, 23, 42, 0.3); border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-                padding: 10px 14px; gap: 6px; overflow-x: auto;
+                padding: 10px 14px; gap: 6px; flex-wrap: wrap; overflow-x: auto;
             }
             .gvh-tab-btn {
-                flex: 1; background: transparent; border: 1px solid transparent;
-                color: #94a3b8; padding: 8px 4px; border-radius: 14px; font-size: 11.5px; font-weight: 600;
+                flex: 1 1 auto; background: transparent; border: 1px solid transparent;
+                color: #94a3b8; padding: 8px 6px; border-radius: 14px; font-size: 11.5px; font-weight: 600;
                 cursor: pointer; text-align: center; white-space: nowrap; transition: all 0.25s ease;
             }
             .gvh-tab-btn:hover { background: rgba(255, 255, 255, 0.06); color: #e2e8f0; }
@@ -309,9 +346,10 @@
             }
             #gvh-remove-image:hover { background: #ef4444; transform: scale(1.15); }
 
-            #gvh-actions { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
-            #gvh-actions button { border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 14px; padding: 10px 10px; cursor: pointer; font-weight: 600; font-size: 12px; transition: all 0.2s; }
-            #gvh-ask { flex: 1.2; background: linear-gradient(135deg, ${t.grad1}, ${t.grad2}); color: white; border: none !important; box-shadow: 0 4px 15px ${t.glow}; font-weight: 700; }
+            #gvh-actions { display: flex; flex-wrap: wrap; align-items: stretch; gap: 6px; margin-top: 10px; }
+            #gvh-actions button { flex: 1 1 auto; min-width: max-content; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 14px; padding: 10px 12px; cursor: pointer; font-weight: 600; font-size: 12px; line-height: 1.25; white-space: nowrap; overflow: visible; text-overflow: clip; transition: all 0.2s; }
+            #gvh-actions #gvh-clear { flex: 0 0 auto; min-width: 42px; padding-left: 10px; padding-right: 10px; }
+            #gvh-ask { flex: 1.15 1 auto; background: linear-gradient(135deg, ${t.grad1}, ${t.grad2}); color: white; border: none !important; box-shadow: 0 4px 15px ${t.glow}; font-weight: 700; }
             #gvh-ask:hover { opacity: 0.94; transform: translateY(-1px); box-shadow: 0 6px 20px ${t.glow}; }
             #gvh-ask:active { transform: translateY(1px); }
 
@@ -389,7 +427,7 @@
     }
 
     updateThemeStyles();
-    document.head.appendChild(style);
+    document.head.appendChild(gvhStyleEl);
 
     const lockScreen = document.createElement("div");
     lockScreen.id = "gvh-lock-screen";
@@ -410,7 +448,19 @@
     const btn = document.createElement("button");
     btn.id = "gvh-button";
     btn.title = "Kéo để di chuyển hoặc bấm mở";
-    btn.textContent = "⚡";
+    btn.innerHTML = `
+        <svg id="gvh-btn-icon" viewBox="0 0 32 32" width="32" height="32" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <defs>
+                <linearGradient id="gvhIconGrad" x1="4" y1="4" x2="28" y2="28" gradientUnits="userSpaceOnUse">
+                    <stop offset="0" stop-color="#ffffff"/>
+                    <stop offset="1" stop-color="currentColor"/>
+                </linearGradient>
+            </defs>
+            <path d="M14 3.5c.5-1.1 2-1.1 2.5 0l2.2 4.9a4 4 0 0 0 2 2l4.9 2.2c1.1.5 1.1 2 0 2.5l-4.9 2.2a4 4 0 0 0-2 2L16.5 23c-.5 1.1-2 1.1-2.5 0l-2.2-4.7a4 4 0 0 0-2-2l-4.9-2.2c-1.1-.5-1.1-2 0-2.5l4.9-2.2a4 4 0 0 0 2-2L14 3.5Z" fill="url(#gvhIconGrad)" opacity=".95"/>
+            <path d="M25 3v5M22.5 5.5h5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            <circle cx="24.5" cy="25" r="2" fill="currentColor"/>
+            <circle cx="7" cy="26" r="1.2" fill="currentColor" opacity=".7"/>
+        </svg>`;
     document.body.appendChild(btn);
 
     const isAdmin = !!SESSION && SESSION.type === "admin";
@@ -423,7 +473,7 @@
         <div id="gvh-header">
             <div>
                 <div id="gvh-title">⚡ cheat engine </div>
-                <div id="gvh-sub">by Từ Hưng 8A2 • Pro VIP v${CURRENT_VERSION} • ${SESSION && SESSION.type === "admin" ? "👑 Admin" : "🔑 " + String(SESSION && SESSION.key || "").replace(/[&<>\"']/g, "")}</div>
+                <div id="gvh-sub">by Từ Hưng 8A2 • Pro VIP v${CURRENT_VERSION} • <span id="gvh-who">${SESSION && SESSION.type === "admin" ? "👑 Admin" : "🔑 " + String(SESSION && SESSION.key || "").replace(/[&<>\"']/g, "") + (IS_VIP ? " • ⭐ VIP" : "")}</span></div>
             </div>
             <div class="gvh-space"></div>
             <button class="gvh-icon" id="gvh-logout-head" title="Đăng xuất">🚪</button>
@@ -448,10 +498,15 @@
         <div id="tab-chat" class="gvh-tab-content active">
             <div id="gvh-messages">
                 <div class="gvh-msg gvh-ai">
-⚡ THÔNG TIN PHIÊN BẢN (v12.4.8) ⚡<br><br>
+⚡ THÔNG TIN PHIÊN BẢN (v12.4.14) ⚡<br><br>
+• Sửa giao diện: các nút chức năng (Giải bài, Quét đề, Chụp bài, Tự chọn, Tự làm tất cả, Web...) và thanh tab <b>không còn bị cắt chữ</b>, tự xuống dòng khi hết chỗ.<br>
+• <b>🎯 Tự chọn</b> giờ có thể tự bấm nút <b>Xác nhận</b> rồi sang <b>câu tiếp theo</b>. Thêm nút <b>🚀 Tự làm tất cả</b> (VIP/Admin): tự giải – xác nhận – chuyển câu liên tục, bấm lần nữa để dừng. Script <b>không bao giờ tự bấm Nộp bài / Kết thúc</b>. Chỉnh chữ trên nút ở Setting nếu trang dùng tên nút khác.<br>
+• Thêm <b>🧠 Chế độ suy nghĩ kỹ</b> (tab API Key): AI suy luận sâu, giải từng bước và <b>tự kiểm tra lại</b> đáp án trước khi trả lời. Prompt giải bài được viết lại để bắt lỗi bẫy đề, đơn vị, làm tròn.<br>
+• Thêm <b>Key VIP</b>: nút <b>🎯 Tự chọn</b> (giải rồi tự bấm chọn đáp án / điền ô nhập, Alt + bấm: chỉ đánh dấu) chỉ dành cho <b>Key VIP</b> và <b>Admin</b>.<br>
+• Admin: tạo Key thường/VIP, bật/tắt VIP cho Key đã có, và <b>gia hạn</b> Key ngay trong danh sách.<br>
 • Thêm <b>kiểm tra cập nhật từ xa</b>: tự báo khi có bản mới, xem phiên bản đang dùng ở Setting.<br>
 • Thêm nút <b>🔍 Quét đề</b> để bóc tách chữ trực tiếp từ VioEdu, khắc phục triệt để lỗi ảnh chụp trắng.<br>
-• Ctrl + nút chụp bài để chụp toàn trang</b>.<br>
+• Ctrl + nút chụp bài để chụp toàn trang.<br>
 • Mỗi Key có <b>giới hạn số thiết bị</b> riêng (Setting → xem thiết bị, nút <b>📵 Đăng xuất tất cả thiết bị khác</b>).
                 </div>
             </div>
@@ -465,7 +520,9 @@
                 <div id="gvh-actions">
                     <button id="gvh-ask">🤖 Giải bài</button>
                     <button id="gvh-ocr" class="gvh-secondary" style="background: rgba(56, 189, 248, 0.2); color: #38bdf8; font-weight:700;" title="Quét chữ + OCR ảnh trong đề (Shift+bấm: ép OCR, Alt+bấm: chỉ quét chữ)">🔍 Quét đề</button>
-                    <button id="gvh-capture" class="gvh-secondary" style="background: rgba(16, 185, 129, 0.2); color: #34d399; font-weight:700;" title="Chụp vùng đề, tự sửa ảnh trắng / chữ trắng (Shift+bấm: chụp thẳng tab)">📸 Chụp bài</button>
+                    <button id="gvh-capture" class="gvh-secondary" style="background: rgba(16, 185, 129, 0.2); color: #34d399; font-weight:700;" title="Chụp vùng đề, tự sửa ảnh trắng / chữ trắng (Ctrl+bấm: chụp toàn trang, Shift+bấm: chụp thẳng tab)">📸 Chụp bài</button>
+                    <button id="gvh-auto" class="gvh-secondary" style="display:none; background: rgba(245, 158, 11, 0.2); color: #fbbf24; font-weight:700;" title="⭐ Chỉ Key VIP / Admin — Giải rồi tự chọn đáp án trên trang (Alt+bấm: chỉ đánh dấu, Shift+bấm: kèm ảnh chụp đề)">🎯 Tự chọn</button>
+                    <button id="gvh-auto-all" class="gvh-secondary" style="display:none; background: rgba(168, 85, 247, 0.2); color: #c084fc; font-weight:700;" title="⭐ Chỉ Key VIP / Admin — Tự giải, xác nhận và chuyển câu liên tục (bấm lần nữa để dừng). Không tự bấm Nộp bài / Kết thúc.">🚀 Tự làm tất cả</button>
                     <button id="gvh-search" class="gvh-secondary">🔎 Web</button>
                     <button id="gvh-clear" class="gvh-secondary" title="Xóa lịch sử">🗑</button>
                 </div>
@@ -481,11 +538,15 @@
                     <input id="gvh-admin-keyname" class="gvh-input-field" type="text" placeholder="Tên Key (VD: HS_HOANG_30N)...">
                     <input id="gvh-admin-days" class="gvh-input-field" type="number" placeholder="Số ngày sử dụng (VD: 30)..." value="30">
                     <input id="gvh-admin-maxdev" class="gvh-input-field" type="number" min="1" placeholder="Số thiết bị tối đa (VD: 1)..." value="1">
+                    <select id="gvh-admin-tier" class="gvh-input-field">
+                        <option value="normal">Key thường (không có nút 🎯 Tự chọn)</option>
+                        <option value="vip">⭐ Key VIP (có nút 🎯 Tự chọn)</option>
+                    </select>
                     <button id="gvh-admin-create-btn" class="gvh-action-btn">➕ Tạo Key Mới Vào Firebase</button>
                 </div>
                 <div class="gvh-setting-group">
                     <span class="gvh-label">🚀 PHÁT HÀNH BẢN CẬP NHẬT</span>
-                    <input id="gvh-admin-latest" class="gvh-input-field" type="text" placeholder="Phiên bản mới nhất (VD: 12.4.9)...">
+                    <input id="gvh-admin-latest" class="gvh-input-field" type="text" placeholder="Phiên bản mới nhất (VD: 12.4.15)...">
                     <input id="gvh-admin-minver" class="gvh-input-field" type="text" placeholder="Phiên bản tối thiểu bắt buộc (bỏ trống = không ép)...">
                     <input id="gvh-admin-notes" class="gvh-input-field" type="text" placeholder="Nội dung cập nhật (ngắn gọn)...">
                     <button id="gvh-admin-pub-btn" class="gvh-action-btn">📢 Đăng thông báo cập nhật</button>
@@ -526,6 +587,13 @@
                         <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash Lite (500 lần/ngày - Khuyên dùng)</option>
                         <option value="gemini-3.1-flash-lite">Gemini 3.1 Flash Lite (500 lần/ngày)</option>
                     </select>
+                </div>
+                <div class="gvh-setting-group">
+                    <span class="gvh-label">🧠 Chế độ suy nghĩ kỹ</span>
+                    <label style="display:flex; gap:8px; align-items:center; font-size:12.5px; color:#cbd5e1; cursor:pointer;">
+                        <input type="checkbox" id="gvh-think-toggle"> Suy luận sâu + tự kiểm tra lại đáp án
+                    </label>
+                    <div style="font-size:11px; color:#94a3b8; margin-top:6px; line-height:1.5;">Chính xác hơn nhưng chậm hơn (có thể mất thêm 10–40 giây mỗi câu). Model không hỗ trợ thì script tự chạy chế độ thường.</div>
                 </div>
                 <button id="gvh-save-api" class="gvh-action-btn">💾 Lưu & Kiểm Tra Kết Nối API</button>
                 <div id="gvh-api-status" class="gvh-settings-status"></div>
@@ -598,6 +666,23 @@
 
         <div id="tab-settings" class="gvh-tab-content">
             <div class="gvh-tab-pane">
+                <div class="gvh-setting-group" id="gvh-auto-group" style="display:none;">
+                    <span class="gvh-label">🎯 Tự chọn đáp án <span style="color:#fbbf24;">⭐ VIP</span></span>
+                    <label style="display:flex; gap:8px; align-items:center; font-size:12.5px; color:#cbd5e1; cursor:pointer;">
+                        <input type="checkbox" id="gvh-auto-click-toggle"> Tự bấm chọn đáp án (tắt = chỉ đánh dấu khung xanh, bạn tự bấm)
+                    </label>
+                    <label style="display:flex; gap:8px; align-items:center; font-size:12.5px; color:#cbd5e1; cursor:pointer; margin-top:8px;">
+                        <input type="checkbox" id="gvh-auto-confirm-toggle"> Sau khi chọn: tự bấm nút <b>Xác nhận</b> (gửi đáp án)
+                    </label>
+                    <label style="display:flex; gap:8px; align-items:center; font-size:12.5px; color:#cbd5e1; cursor:pointer; margin-top:6px;">
+                        <input type="checkbox" id="gvh-auto-next-toggle"> Sau khi xác nhận: tự bấm <b>Câu tiếp theo</b>
+                    </label>
+                    <input id="gvh-kw-confirm" class="gvh-input-field" type="text" style="margin-top:8px;" placeholder="Chữ trên nút xác nhận, cách nhau dấu phẩy (bỏ trống = mặc định)">
+                    <input id="gvh-kw-next" class="gvh-input-field" type="text" placeholder="Chữ trên nút câu tiếp, cách nhau dấu phẩy (bỏ trống = mặc định)">
+                    <input id="gvh-auto-max" class="gvh-input-field" type="number" min="1" max="200" placeholder="Số câu tối đa mỗi lần chạy 🚀 (mặc định 30)">
+                    <div style="font-size:11px; color:#94a3b8; margin-top:6px; line-height:1.5;">Nút 🎯 Tự chọn: <b>Alt + bấm</b> = chỉ đánh dấu (không bấm gì), <b>Shift + bấm</b> = gửi kèm ảnh chụp đề. Nút 🚀 Tự làm tất cả: giải → xác nhận → câu tiếp, lặp lại; tự dừng khi AI không chắc, không thấy nút, hoặc tới bước Nộp bài. Script <b>không bao giờ tự bấm Nộp bài / Kết thúc</b>.</div>
+                </div>
+
                 <div class="gvh-setting-group" id="gvh-version-box">
                     <span class="gvh-label">🔄 Phiên bản & Cập nhật</span>
                     <div style="font-size:12.5px; line-height:1.7; color:#cbd5e1;">
@@ -639,11 +724,7 @@
     }
 
     $("gvh-theme-select").onchange = (e) => {
-        if (e.target.value === "custom") {
-            $("gvh-custom-color-box").style.display = "flex";
-        } else {
-            $("gvh-custom-color-box").style.display = "none";
-        }
+        $("gvh-custom-color-box").style.display = e.target.value === "custom" ? "flex" : "none";
     };
 
     $("gvh-opacity-range").oninput = (e) => {
@@ -673,7 +754,7 @@
             else if (code.startsWith("Digit")) keyLabel = code.replace("Digit", "");
             else if (code === "Space") keyLabel = "Space";
 
-            let displayStr = (e.ctrlKey ? "Ctrl + " : "") + (e.altKey ? "Alt + " : "") + (e.shiftKey ? "Shift + " : "") + keyLabel;
+            const displayStr = (e.ctrlKey ? "Ctrl + " : "") + (e.altKey ? "Alt + " : "") + (e.shiftKey ? "Shift + " : "") + keyLabel;
 
             tempShortcut = { code: code, display: displayStr, ctrl: e.ctrlKey, alt: e.altKey, shift: e.shiftKey };
             recorder.textContent = displayStr;
@@ -684,7 +765,6 @@
         window.addEventListener("keydown", captureKey, true);
     };
 
-    // NÚT ẩn/hiện mật khẩu
     $("gvh-toggle-pass").onclick = () => {
         const passInput = $("gvh-lock-input");
         const toggleBtn = $("gvh-toggle-pass");
@@ -697,7 +777,7 @@
         }
     };
 
-    // ===== XÁC THỰC KEY (đăng nhập được trên nhiều thiết bị, nhớ đăng nhập lâu dài) =====
+    // ===== XÁC THỰC KEY =====
     async function sha256(text) {
         const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
         return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
@@ -707,9 +787,7 @@
         return String(str).trim().replace(/[.#$\[\]\/]/g, "_");
     }
 
-    // ===== LỚP KẾT NỐI ỔN ĐỊNH: tự thử lại khi mạng chập chờn / server quá tải =====
-    // Dùng y hệt GM_xmlhttpRequest (onload / onerror / ontimeout) nhưng có retry + backoff + jitter.
-    // Chỉ retry khi: lỗi mạng, timeout, hoặc HTTP 0/408/500/502/503/504. Lỗi 4xx (sai key, hết quota...) trả về ngay.
+    // ===== LỚP KẾT NỐI ỔN ĐỊNH =====
     const RETRY_STATUS = [0, 408, 500, 502, 503, 504];
     function gmx(details, opt = {}) {
         const retries = opt.retries === undefined ? 2 : opt.retries;
@@ -762,13 +840,13 @@
     }
 
     // ===== GIỚI HẠN THIẾT BỊ CHO TỪNG KEY =====
-    const DEFAULT_MAX_DEVICES = 1;                    // Key cũ chưa có trường max_devices
-    const FORCED_DEVICE_LIMITS = { "thung8a2": 3 };   // Key đặc biệt: luôn cố định, bỏ qua giá trị trên Firebase
+    const DEFAULT_MAX_DEVICES = 1;
+    const FORCED_DEVICE_LIMITS = { "thung8a2": 3 };
 
     function getDeviceLimit(keyName, data) {
         const forced = FORCED_DEVICE_LIMITS[String(keyName).toLowerCase()];
         if (forced) return forced;
-        const n = parseInt(data && data.max_devices);
+        const n = parseInt(data && data.max_devices, 10);
         return n > 0 ? n : DEFAULT_MAX_DEVICES;
     }
 
@@ -801,10 +879,8 @@
         return os + " • " + br;
     }
 
-    // Gọi Firebase REST dạng Promise (path không có đuôi .json)
     function fbRequest(method, path, body) {
         return new Promise((resolve, reject) => {
-            // Ghi dữ liệu: print=silent để Firebase không trả body về => nhẹ & nhanh hơn
             const q = (method === "PATCH" || method === "PUT" || method === "DELETE") ? "?print=silent" : "";
             gmx({
                 method,
@@ -822,13 +898,12 @@
         });
     }
 
-    const ADMIN_MAX_DEVICES = 3; // "thung8a2" là mật khẩu master (admin) => cố định tối đa 3 thiết bị
+    const ADMIN_MAX_DEVICES = 3;
 
     function sessionDevicesPath(s) {
         return s.type === "admin" ? "admin_devices" : `keys/${encodeURIComponent(s.key)}/devices`;
     }
 
-    // Đăng ký thiết bị này vào một danh sách thiết bị (path). Trả về { ok, limit }
     async function claimDeviceAt(path, limit, devices) {
         const now = new Date().toISOString();
         if (devices[DEVICE_ID]) {
@@ -839,7 +914,6 @@
 
         await fbRequest("PUT", `${path}/${DEVICE_ID}`, { name: deviceLabel(), login_at: now, last_seen: now, version: CURRENT_VERSION });
 
-        // Kiểm tra lại: nếu nhiều máy đăng nhập cùng lúc làm vượt giới hạn thì máy này rút lui
         const after = (await fbRequest("GET", path)) || {};
         if (Object.keys(after).length > limit) {
             await fbRequest("DELETE", `${path}/${DEVICE_ID}`).catch(() => {});
@@ -857,7 +931,6 @@
         return claimDeviceAt("admin_devices", ADMIN_MAX_DEVICES, devs);
     }
 
-    // removeRemote=true: gỡ thiết bị này khỏi danh sách trên Firebase để nhường chỗ
     async function logout(removeRemote = true) {
         const s = readSession();
         if (removeRemote && s) {
@@ -867,12 +940,11 @@
         location.reload();
     }
 
-    // Kiểm tra định kỳ: Key bị xóa / hết hạn / thiết bị bị đăng xuất từ xa
     let sessionWatchTimer = null, sessionChecking = false;
     async function checkKeySession() {
         const s = readSession();
         if (sessionChecking || !s) return;
-        if (document.hidden || navigator.onLine === false) return; // tab ẩn / mất mạng: bỏ qua, đỡ tốn request
+        if (document.hidden || navigator.onLine === false) return;
         sessionChecking = true;
         try {
             const path = sessionDevicesPath(s);
@@ -885,8 +957,10 @@
                     const exp = d && d.expire_date ? new Date(d.expire_date) : null;
                     if (!exp || isNaN(exp.getTime()) || new Date() >= exp) { logout(false); return; }
                     devs = d.devices || {};
+                    const vipNow = isVipData(s.key, d);
+                    if (vipNow !== IS_VIP) setVip(vipNow);
                 }
-            } catch (e) { return; } // mất mạng thì vẫn cho dùng tiếp
+            } catch (e) { return; }
 
             if (devs[DEVICE_ID]) {
                 const last = devs[DEVICE_ID].last_seen ? new Date(devs[DEVICE_ID].last_seen).getTime() : 0;
@@ -897,13 +971,11 @@
             }
 
             if (s.dev) {
-                // Đã từng đăng ký nhưng giờ không còn trong danh sách => bị đăng xuất từ xa
                 alert("⚠️ Thiết bị này đã bị đăng xuất (từ thiết bị khác hoặc do admin). Vui lòng đăng nhập lại.");
                 logout(false);
                 return;
             }
 
-            // Phiên cũ từ bản trước (chưa đăng ký thiết bị): đăng ký ngầm, hết chỗ thì đăng xuất
             try {
                 const r = s.type === "admin" ? await claimDeviceAt(path, ADMIN_MAX_DEVICES, devs) : await claimDevice(s.key, d);
                 if (r.ok) {
@@ -924,12 +996,10 @@
         if (!s || sessionWatchTimer) return;
         checkKeySession();
         sessionWatchTimer = setInterval(checkKeySession, 60000);
-        // Quay lại tab / có mạng lại thì kiểm tra ngay
         document.addEventListener("visibilitychange", () => { if (!document.hidden) checkKeySession(); });
         window.addEventListener("online", () => checkKeySession());
     }
 
-    // Danh sách thiết bị đang đăng nhập (tab Setting)
     async function loadDevicesInfo() {
         const el = $("gvh-devices-info");
         if (!el) return;
@@ -960,7 +1030,6 @@
         }
     }
 
-    // Nút: đăng xuất tất cả thiết bị khác, giữ lại thiết bị này
     async function logoutOtherDevices() {
         const s = readSession();
         const st = $("gvh-system-status");
@@ -1014,7 +1083,6 @@
         errorEl.style.color = "#38bdf8";
         errorEl.textContent = "🔄 Đang kiểm tra Key trực tuyến...";
 
-        // Master key admin (thung8a2): tối đa 3 thiết bị
         try {
             if (await sha256(rawKey) === MASTER_HASH) {
                 try {
@@ -1067,10 +1135,12 @@
                 return;
             }
 
-            store.set("gvh_session", JSON.stringify({ type: "key", key: keyName, dev: true }));
+            const vipNow = isVipData(keyName, data);
+            store.set("gvh_session", JSON.stringify({ type: "key", key: keyName, dev: true, vip: vipNow }));
             unlockUI();
+            setVip(vipNow);
             startSessionWatch();
-            alert(`🔓 Mở khóa thành công!\nHạn sử dụng Key của bạn đến: ${expireDate.toLocaleDateString('vi-VN')} ${expireDate.toLocaleTimeString('vi-VN')}`);
+            alert(`🔓 Mở khóa thành công!${vipNow ? "\n⭐ Key VIP: bạn có nút 🎯 Tự chọn." : ""}\nHạn sử dụng Key của bạn đến: ${expireDate.toLocaleDateString('vi-VN')} ${expireDate.toLocaleTimeString('vi-VN')}`);
         } catch (e) {
             errorEl.style.color = "#f87171";
             errorEl.textContent = "❌ Lỗi kết nối đến Firebase, thử lại sau!";
@@ -1080,7 +1150,6 @@
     if (UNLOCKED) {
         lockScreen.style.display = "none";
         btn.style.display = "flex";
-        // Key thường: kiểm tra ngầm (xóa/hết hạn/bị đăng xuất từ xa), lặp lại mỗi 60 giây
         startSessionWatch();
     } else {
         lockScreen.style.display = "flex";
@@ -1100,8 +1169,9 @@
     if (isAdmin) {
         $("gvh-admin-create-btn").onclick = () => {
             const keyName = sanitizeKeyName($("gvh-admin-keyname").value);
-            const days = parseInt($("gvh-admin-days").value) || 30;
-            const maxDev = getDeviceLimit(keyName, { max_devices: parseInt($("gvh-admin-maxdev").value) || DEFAULT_MAX_DEVICES });
+            const days = parseInt($("gvh-admin-days").value, 10) || 30;
+            const maxDev = getDeviceLimit(keyName, { max_devices: parseInt($("gvh-admin-maxdev").value, 10) || DEFAULT_MAX_DEVICES });
+            const makeVip = $("gvh-admin-tier").value === "vip" || FORCED_VIP_KEYS.includes(String(keyName).toLowerCase());
             const statusEl = $("gvh-admin-status");
 
             if (!keyName) {
@@ -1121,7 +1191,8 @@
                     expire_date: expireDate.toISOString(),
                     created_at: new Date().toISOString(),
                     days_valid: days,
-                    max_devices: maxDev
+                    max_devices: maxDev,
+                    vip: makeVip
                 }),
                 onerror: function () {
                     statusEl.style.color = "#f87171";
@@ -1134,7 +1205,7 @@
                         return;
                     }
                     statusEl.style.color = "#34d399";
-                    statusEl.textContent = `✓ Đã tạo Key [${keyName}] thành công (${days} ngày, tối đa ${maxDev} thiết bị)!`;
+                    statusEl.textContent = `✓ Đã tạo Key ${makeVip ? "⭐ VIP " : ""}[${keyName}] thành công (${days} ngày, tối đa ${maxDev} thiết bị)!`;
                     $("gvh-admin-keyname").value = "";
                     loadKeyList();
                 }
@@ -1153,7 +1224,7 @@
                 onload: function (res) {
                     let data;
                     try { data = JSON.parse(res.responseText); } catch (e) { container.innerHTML = "<div style='color:#f87171;'>❌ Dữ liệu lỗi, thử lại.</div>"; return; }
-                    if (!data) {
+                    if (!data || typeof data !== "object") {
                         container.innerHTML = "<div style='color:#94a3b8;'>Chưa có Key nào được tạo.</div>";
                         return;
                     }
@@ -1161,25 +1232,28 @@
                     let html = "";
                     const now = new Date();
 
-                    for (let k in data) {
+                    for (const k of Object.keys(data)) {
                         const rec = data[k] || {};
                         const exp = new Date(rec.expire_date);
                         const isExpired = isNaN(exp.getTime()) || now > exp;
                         const used = rec.devices ? Object.keys(rec.devices).length : 0;
                         const limit = getDeviceLimit(k, rec);
                         const forced = !!FORCED_DEVICE_LIMITS[String(k).toLowerCase()];
+                        const vipOn = isVipData(k, rec);
                         html += `
                             <div style="background:rgba(15,23,42,0.6); padding:8px; border-radius:8px; margin-bottom:6px;">
                                 <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
                                     <div>
-                                        <b style="color:${isExpired ? '#f87171' : '#38bdf8'};">${escapeHtml(k)}</b><br>
+                                        <b style="color:${isExpired ? '#f87171' : '#38bdf8'};">${escapeHtml(k)}</b>${vipOn ? ' <span style="color:#fbbf24; font-size:10px; font-weight:800;">⭐ VIP</span>' : ''}<br>
                                         <span style="color:#94a3b8; font-size:10px;">Hạn: ${isNaN(exp.getTime()) ? 'Lỗi ngày' : exp.toLocaleDateString('vi-VN')} (${isExpired ? 'Hết hạn' : 'Đang chạy'}) • 📱 ${used}/${limit}${forced ? ' 🔒' : ''} • 🏷 ${escapeHtml(keyVersions(rec))}</span>
                                     </div>
                                     <button class="gvh-del-key-btn" data-key="${escapeHtml(k)}" style="background:#ef4444; border:none; color:white; padding:4px 8px; border-radius:6px; cursor:pointer;">Xóa</button>
                                 </div>
-                                <div style="display:flex; gap:6px; margin-top:6px;">
-                                    <button class="gvh-lim-key-btn" data-key="${escapeHtml(k)}" data-limit="${limit}" style="flex:1; background:#2563eb; border:none; color:white; padding:4px 8px; border-radius:6px; cursor:pointer; font-size:11px;">⚙ Sửa giới hạn</button>
-                                    <button class="gvh-kick-key-btn" data-key="${escapeHtml(k)}" style="flex:1; background:#f59e0b; border:none; color:white; padding:4px 8px; border-radius:6px; cursor:pointer; font-size:11px;">📵 Đăng xuất hết</button>
+                                <div style="display:flex; flex-wrap:wrap; gap:6px; margin-top:6px;">
+                                    <button class="gvh-vip-key-btn" data-key="${escapeHtml(k)}" data-vip="${vipOn ? '1' : '0'}" style="flex:1 1 45%; background:${vipOn ? '#64748b' : '#d97706'}; border:none; color:white; padding:4px 8px; border-radius:6px; cursor:pointer; font-size:11px;">${vipOn ? '⭐ Tắt VIP' : '⭐ Bật VIP'}</button>
+                                    <button class="gvh-ext-key-btn" data-key="${escapeHtml(k)}" style="flex:1 1 45%; background:#059669; border:none; color:white; padding:4px 8px; border-radius:6px; cursor:pointer; font-size:11px;">⏳ Gia hạn</button>
+                                    <button class="gvh-lim-key-btn" data-key="${escapeHtml(k)}" data-limit="${limit}" style="flex:1 1 45%; background:#2563eb; border:none; color:white; padding:4px 8px; border-radius:6px; cursor:pointer; font-size:11px;">⚙ Sửa giới hạn</button>
+                                    <button class="gvh-kick-key-btn" data-key="${escapeHtml(k)}" style="flex:1 1 45%; background:#f59e0b; border:none; color:white; padding:4px 8px; border-radius:6px; cursor:pointer; font-size:11px;">📵 Đăng xuất hết</button>
                                 </div>
                             </div>
                         `;
@@ -1208,11 +1282,41 @@
                             if (fixed) { alert(`Key ${k} luôn cố định tối đa ${fixed} thiết bị, không thể sửa.`); return; }
                             const v = prompt(`Số thiết bị tối đa cho Key "${k}":`, cur);
                             if (v === null) return;
-                            const n = parseInt(v);
+                            const n = parseInt(v, 10);
                             if (!(n >= 1 && n <= 100)) { alert("Số thiết bị phải từ 1 đến 100!"); return; }
                             fbRequest("PUT", `keys/${encodeURIComponent(k)}/max_devices`, n)
                                 .then(loadKeyList)
                                 .catch(() => alert("❌ Lỗi mạng khi sửa giới hạn!"));
+                        };
+                    });
+
+                    container.querySelectorAll(".gvh-vip-key-btn").forEach(btnVip => {
+                        btnVip.onclick = (e) => {
+                            const k = e.currentTarget.getAttribute("data-key");
+                            const on = e.currentTarget.getAttribute("data-vip") === "1";
+                            if (FORCED_VIP_KEYS.includes(String(k).toLowerCase())) { alert(`Key ${k} luôn là VIP, không thể tắt.`); return; }
+                            if (!confirm(on ? `Tắt VIP của Key "${k}"? Key sẽ mất nút 🎯 Tự chọn.` : `Bật VIP cho Key "${k}"?`)) return;
+                            fbRequest("PUT", `keys/${encodeURIComponent(k)}/vip`, !on)
+                                .then(loadKeyList)
+                                .catch(() => alert("❌ Không đổi được cấp VIP (kiểm tra mạng / Firebase Rules)!"));
+                        };
+                    });
+
+                    container.querySelectorAll(".gvh-ext-key-btn").forEach(btnExt => {
+                        btnExt.onclick = async (e) => {
+                            const k = e.currentTarget.getAttribute("data-key");
+                            const v = prompt(`Gia hạn thêm bao nhiêu ngày cho Key "${k}"?`, "30");
+                            if (v === null) return;
+                            const n = parseInt(v, 10);
+                            if (!(n >= 1 && n <= 3650)) { alert("Số ngày phải từ 1 đến 3650!"); return; }
+                            try {
+                                const cur = await fbRequest("GET", `keys/${encodeURIComponent(k)}/expire_date`);
+                                const curD = cur ? new Date(cur) : null;
+                                const base = (curD && !isNaN(curD.getTime()) && curD > new Date()) ? curD : new Date();
+                                base.setDate(base.getDate() + n);
+                                await fbRequest("PUT", `keys/${encodeURIComponent(k)}/expire_date`, base.toISOString());
+                                loadKeyList();
+                            } catch (err) { alert("❌ Không gia hạn được Key (kiểm tra mạng / Firebase Rules)!"); }
                         };
                     });
 
@@ -1270,8 +1374,8 @@
 
         container.querySelectorAll(".gvh-copy-btn").forEach(btnCopy => {
             btnCopy.onclick = (e) => {
-                const idx = e.currentTarget.getAttribute("data-index");
-                navigator.clipboard.writeText(NOTES[idx].text);
+                const idx = parseInt(e.currentTarget.getAttribute("data-index"), 10);
+                if (navigator.clipboard && NOTES[idx]) navigator.clipboard.writeText(NOTES[idx].text);
                 const status = $("gvh-status");
                 status.textContent = "✓ Đã copy ghi chú vào clipboard!";
                 setTimeout(() => status.textContent = "", 2000);
@@ -1280,9 +1384,10 @@
 
         container.querySelectorAll(".gvh-del-btn").forEach(btnDel => {
             btnDel.onclick = (e) => {
-                const idx = e.currentTarget.getAttribute("data-index");
+                const idx = parseInt(e.currentTarget.getAttribute("data-index"), 10);
+                if (!NOTES[idx] || NOTES[idx].pinned) return;
                 NOTES.splice(idx, 1);
-                localStorage.setItem("gvh_notes", JSON.stringify(NOTES));
+                saveJSON("gvh_notes", NOTES);
                 renderNotes();
                 const status = $("gvh-status");
                 status.textContent = "🗑 Đã xóa ghi chú!";
@@ -1298,7 +1403,7 @@
         const timeStr = `${now.getHours().toString().padStart(2,'0')}:${now.getMinutes().toString().padStart(2,'0')} - ${now.getDate()}/${now.getMonth()+1}`;
         const pinnedCount = NOTES.filter(n => n && n.pinned).length;
         NOTES.splice(pinnedCount, 0, { text, time: timeStr });
-        localStorage.setItem("gvh_notes", JSON.stringify(NOTES));
+        saveJSON("gvh_notes", NOTES);
         $("gvh-new-note").value = "";
         renderNotes();
     };
@@ -1391,11 +1496,11 @@
         if (!UNLOCKED) return;
         if (recorder.classList.contains("recording")) return;
 
-        let sc = TOGGLE_SHORTCUT;
-        let matchCode = sc.code || "Space";
-        let needCtrl = sc.ctrl !== undefined ? sc.ctrl : true;
-        let needAlt = sc.alt || false;
-        let needShift = sc.shift || false;
+        const sc = TOGGLE_SHORTCUT;
+        const matchCode = sc.code || "Space";
+        const needCtrl = sc.ctrl !== undefined ? sc.ctrl : true;
+        const needAlt = sc.alt || false;
+        const needShift = sc.shift || false;
 
         if (e.code === matchCode && e.ctrlKey === needCtrl && e.altKey === needAlt && e.shiftKey === needShift) {
             e.preventDefault();
@@ -1407,7 +1512,7 @@
         return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
     }
 
-    // ===== Chuyển LaTeX -> chữ dễ đọc (Unicode) để hiển thị đẹp trong khung chat =====
+    // ===== Chuyển LaTeX -> chữ dễ đọc =====
     const LATEX_SYMBOLS = {
         times: "×", cdot: "·", div: "÷", pm: "±", mp: "∓", le: "≤", leq: "≤", leqslant: "≤", ge: "≥", geq: "≥", geqslant: "≥",
         ne: "≠", neq: "≠", approx: "≈", equiv: "≡", sim: "∼", cong: "≅", propto: "∝", ll: "≪", gg: "≫",
@@ -1433,7 +1538,6 @@
     const BB_MAP = { R: "ℝ", N: "ℕ", Z: "ℤ", Q: "ℚ", C: "ℂ", P: "ℙ", H: "ℍ" };
     const SUP_MAP = { "0":"⁰","1":"¹","2":"²","3":"³","4":"⁴","5":"⁵","6":"⁶","7":"⁷","8":"⁸","9":"⁹","+":"⁺","-":"⁻","(":"⁽",")":"⁾","=":"⁼","n":"ⁿ","i":"ⁱ" };
     const SUB_MAP = { "0":"₀","1":"₁","2":"₂","3":"₃","4":"₄","5":"₅","6":"₆","7":"₇","8":"₈","9":"₉","+":"₊","-":"₋","(":"₍",")":"₎","=":"₌","a":"ₐ","e":"ₑ","h":"ₕ","i":"ᵢ","j":"ⱼ","k":"ₖ","l":"ₗ","m":"ₘ","n":"ₙ","o":"ₒ","p":"ₚ","r":"ᵣ","s":"ₛ","t":"ₜ","u":"ᵤ","v":"ᵥ","x":"ₓ" };
-    // Ký tự { } thật do script tự sinh ra (cases, \{ \}) được giữ bằng mã tạm để không bị xóa nhầm
     const OB = "\u0007", CB = "\u0008", CELL_SEP = "\u2003";
 
     function mapScript(str, map, fallback) {
@@ -1454,7 +1558,6 @@
         return null;
     }
 
-    // Đọc 1 đối số LaTeX: {nhóm}, \lệnh, hoặc 1 ký tự (vd \frac12, \sqrt2)
     function readArg(s, i) {
         while (i < s.length && /\s/.test(s[i])) i++;
         if (i >= s.length) return null;
@@ -1463,7 +1566,6 @@
         return [s[i], i + 1];
     }
 
-    // Thay \tên[opt]{a}{b}... bằng fn(args, opt). Chịu được ngoặc lồng nhau, thiếu đối số thì bỏ lệnh.
     function replaceCmd(s, names, n, fn, allowOpt) {
         const re = new RegExp("\\\\(?:" + names + ")(?![A-Za-z])");
         for (let g = 0; g < 80; g++) {
@@ -1486,7 +1588,6 @@
         return s;
     }
 
-    // \begin{cases|matrix|aligned|array...}...\end{...} -> nhiều dòng chữ
     function envToText(name, body) {
         const base = name.replace(/\*$/, "");
         if (/^(?:array|tabular|tabularx)$/.test(base)) body = body.replace(/^\s*\{[^{}]*\}/, "");
@@ -1498,11 +1599,10 @@
         if (brackets[base]) return rows.map(r => brackets[base][0] + " " + r.join(CELL_SEP) + " " + brackets[base][1]).join("\n");
         if (/^(?:matrix|smallmatrix)$/.test(base)) return rows.map(r => r.join(CELL_SEP)).join("\n");
         if (/^(?:array|tabular|tabularx)$/.test(base)) return rows.map(r => r.join(" | ")).join("\n");
-        return rows.map(r => r.join(" ")).join("\n"); // aligned, align, gather, split, equation...
+        return rows.map(r => r.join(" ")).join("\n");
     }
 
     function convertEnvs(s) {
-        // Xử lý môi trường trong cùng trước (cases lồng trong aligned...)
         const re = /\\begin\{([A-Za-z]+\*?)\}((?:(?!\\begin\{)[\s\S])*?)\\end\{\1\}/;
         for (let g = 0; g < 40; g++) {
             const m = re.exec(s);
@@ -1513,27 +1613,22 @@
     }
 
     function L(s, math) {
-        // --- dọn lệnh co giãn ngoặc ---
         s = s.replace(/\\(?:left|right)\s*\./g, "");
         s = s.replace(/\\(?:left|right|bigl|bigr|Bigl|Bigr|biggl|biggr|Biggl|Biggr|bigg|Bigg|big|Big)(?![A-Za-z])\s*/g, "");
         s = convertEnvs(s);
 
-        // --- màu, khoảng trắng, nhãn: bỏ hẳn ---
         s = s.replace(/\\(?:textcolor|colorbox)\s*\{[^{}]*\}\s*/g, "\\text");
         s = s.replace(/\\(?:color|hspace\*?|vspace\*?|phantom|hphantom|vphantom|label|tag|ref|eqref)\s*\{[^{}]*\}/g, "");
         s = s.replace(/\\not\s*=/g, "≠").replace(/\\not\s*\\in(?![A-Za-z])/g, "∉").replace(/\\not(?![A-Za-z])/g, "");
         s = s.replace(/\\pmod\s*\{([^{}]*)\}/g, " (mod $1)");
 
-        // --- kiểu chữ: bỏ lệnh, giữ nội dung ---
         s = replaceCmd(s, "mathbb", 1, a => { const t = a[0].trim(); return BB_MAP[t] || L(t, false); });
         s = replaceCmd(s, "text|textbf|textit|textrm|textsf|texttt|textnormal|mathbf|mathrm|mathit|mathsf|mathtt|mathcal|mathscr|mathfrak|operatorname|mbox|boldsymbol|bm|pmb|emph|overline|underline|bar|cancel|bcancel|xcancel|sout|underbrace|overbrace", 1, a => L(a[0], false));
         s = replaceCmd(s, "boxed", 1, a => "[" + L(a[0], false) + "]");
 
-        // --- hình học ---
         s = s.replace(/\\(?:widehat|hat)\s*\{([^{}]*)\}/g, (m, c, off, str) => (/[Gg]óc\s*\$?\s*$/.test(str.slice(Math.max(0, off - 8), off)) ? c : "góc " + c));
         s = s.replace(/\\(?:overrightarrow|overleftrightarrow|vec)\s*\{([^{}]*)\}/g, "vectơ $1");
 
-        // --- phân số, tổ hợp, căn ---
         const wrap = x => /^[\p{L}\p{N}.,°×₀-₉⁰-⁹]+$/u.test(x) ? x : "(" + x + ")";
         s = replaceCmd(s, "dfrac|tfrac|cfrac|frac", 2, a => wrap(L(a[0], math)) + "/" + wrap(L(a[1], math)));
         s = replaceCmd(s, "dbinom|tbinom|binom", 2, a => "C(" + L(a[0], math) + ", " + L(a[1], math) + ")");
@@ -1544,7 +1639,6 @@
             return (opt ? mapScript(opt.trim(), SUP_MAP, "^") : "") + "√" + (/^[\p{L}\p{N}.]+$/u.test(t) ? t : "(" + t + ")");
         }, true);
 
-        // --- ký hiệu còn lại ---
         s = s.replace(/\\\\(?=\S)/g, math ? "\n" : "\\\\");
         s = s.replace(/\\([A-Za-z]+)/g, (m, w) => (w in LATEX_SYMBOLS) ? LATEX_SYMBOLS[w] : (LATEX_REMOVE.test(w) ? "" : w));
         s = s.replace(/\\\|/g, "‖").replace(/\\[,;:! ]/g, " ").replace(/\\([{}%_&#$])/g, (m, c) => c === "{" ? OB : c === "}" ? CB : c);
@@ -1560,7 +1654,6 @@
     }
 
     function latexToText(s, math) {
-        // \{ và \} (dấu ngoặc nhọn thật) cần giữ lại, khác với { } của nhóm LaTeX
         s = s.replace(/\\\{/g, OB).replace(/\\\}/g, CB);
         return L(s, math).split(OB).join("{").split(CB).join("}");
     }
@@ -1576,9 +1669,8 @@
         const block = (m, c) => keepBlock(mathBlockHtml(c));
         const inline = (m, c) => keep(`<span style="${inlineStyle}">${escapeHtml(latexToText(c, true))}</span>`);
 
-        raw = raw.replace(/\\\$/g, "\u0004"); // \$ = ký tự đô la thật
+        raw = raw.replace(/\\\$/g, "\u0004");
 
-        // Khối code ```...``` (giữ nguyên, cuộn ngang; chỉ đổi LaTeX khi gắn nhãn latex/tex/math)
         raw = raw.replace(/```([A-Za-z0-9_+-]*)[ \t]*\n?([\s\S]*?)```/g, (m, lang, code) => {
             code = code.replace(/\n$/, "");
             if (/^(?:latex|tex|math)$/i.test(lang)) code = latexToText(code, true);
@@ -1588,11 +1680,10 @@
         raw = raw.replace(/\$\$([\s\S]*?)\$\$/g, block);
         raw = raw.replace(/\\\[([\s\S]*?)\\\]/g, block);
         raw = raw.replace(/\\\(([\s\S]*?)\\\)/g, inline);
-        raw = raw.replace(/\$([^\$\n]+?)\$/g, (m, c) => (/^\s|\s$/.test(c) ? m : inline(m, c))); // "5$ và 6$" không bị coi là công thức
-        raw = raw.replace(/\\begin\{([A-Za-z]+\*?)\}[\s\S]*?\\end\{\1\}/g, m => keepBlock(mathBlockHtml(m))); // cases/ma trận không có $$
+        raw = raw.replace(/\$([^\$\n]+?)\$/g, (m, c) => (/^\s|\s$/.test(c) ? m : inline(m, c)));
+        raw = raw.replace(/\\begin\{([A-Za-z]+\*?)\}[\s\S]*?\\end\{\1\}/g, m => keepBlock(mathBlockHtml(m)));
         raw = raw.replace(/`([^`\n]+)`/g, (m, c) => keep(`<span style="font-family:monospace; ${inlineStyle}">${escapeHtml(latexToText(c, /\\/.test(c)))}</span>`));
 
-        // Bảng markdown | a | b |
         const cellsOf = line => line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map(c => c.trim());
         const fmtCell = c => escapeHtml(c).replace(/&lt;br\s*\/?&gt;/gi, " ").replace(/\*\*(.*?)\*\*/g, "<b>$1</b>");
         const lines = raw.split("\n"), outLines = [];
@@ -1608,7 +1699,7 @@
         }
         raw = outLines.join("\n");
 
-        raw = latexToText(raw, false); // LaTeX lẻ nằm ngoài $...$
+        raw = latexToText(raw, false);
 
         let clean = escapeHtml(raw);
         clean = clean.replace(/&lt;br\s*\/?&gt;/gi, "\n");
@@ -1618,15 +1709,14 @@
         clean = clean.replace(/^#{1,6}\s+(.*)$/gm, '<b style="color:#fff;">$1</b>');
         clean = clean.replace(/\*\*(.*?)\*\*/g, '<b style="color: #fff; font-weight: 700;">$1</b>');
         clean = clean.replace(/(^|[^*\w])\*([^*\s][^*\n]*?)\*(?![*\w])/g, "$1<i>$2</i>");
-        clean = clean.replace(/\n?(\u0001B\d+\u0002)\n?/g, "$1"); // khối riêng: bỏ dòng trống thừa xung quanh
+        clean = clean.replace(/\n?(\u0001B\d+\u0002)\n?/g, "$1");
         for (let k = 0; k < 4 && /\u0001B?\d+\u0002/.test(clean); k++) {
             clean = clean.replace(/\u0001B?(\d+)\u0002/g, (m, i) => stash[+i]);
         }
-        clean = clean.replace(/([Gg]óc\s*(?:<span[^>]*>)?\s*)góc\s/g, "$1"); // tránh "góc góc"
+        clean = clean.replace(/([Gg]óc\s*(?:<span[^>]*>)?\s*)góc\s/g, "$1");
         return clean.replace(/\u0004/g, "$");
     }
 
-    // Luôn hiển thị được: nếu bộ chuyển đổi gặp lỗi bất ngờ thì in nguyên văn bản gốc
     function formatMessageText(text) {
         try { return formatMessageTextCore(text); }
         catch (e) { console.error("[gvh] render error:", e); return escapeHtml(String(text)); }
@@ -1642,26 +1732,50 @@
         return div;
     }
 
+    // ===== PROMPT GIẢI BÀI =====
+    const CAREFUL_RULES =
+        "QUY TRÌNH BẮT BUỘC (không được bỏ bước nào):\n" +
+        "1) ĐỌC KỸ: đọc toàn bộ đề, ghi lại mọi số liệu, điều kiện, đơn vị và YÊU CẦU CUỐI CÙNG (đề hỏi gì, tìm gì). Cẩn thận các bẫy thường gặp: đề hỏi câu SAI/KHÔNG đúng, lớn nhất/nhỏ nhất, đổi đơn vị, làm tròn, điều kiện xác định, nhiều đáp án đúng, dữ kiện thừa gây nhiễu.\n" +
+        "2) GIẢI TỪNG BƯỚC: tính chậm, viết đủ các phép tính quan trọng, không nhẩm tắt, không đoán.\n" +
+        "3) KIỂM TRA LẠI BẰNG CÁCH KHÁC: thay kết quả ngược vào đề, tính lại lần hai theo hướng khác, thử từng phương án, hoặc ước lượng độ lớn. Nếu hai cách cho kết quả khác nhau thì làm lại cho tới khi thống nhất rồi mới kết luận.\n" +
+        "4) TRUNG THỰC: nếu đề thiếu dữ kiện, ảnh mờ/khó đọc hoặc bạn chưa chắc chắn thì nói rõ chỗ chưa chắc thay vì đoán bừa; tuyệt đối không bịa số liệu không có trong đề.\n" +
+        "5) ĐÚNG ĐỊNH DẠNG: kết quả cuối phải đúng yêu cầu đề (đơn vị, số chữ số thập phân, dạng phân số/số thập phân, thứ tự).";
+    const SOLVER_SYSTEM =
+        "Bạn là gia sư giải toán và bài tập VioEdu, Violympic cực kỳ cẩn thận, ưu tiên ĐỘ CHÍNH XÁC hơn tốc độ.\n" + CAREFUL_RULES + "\n" +
+        "CÁCH TRÌNH BÀY: lời giải gọn gàng nhưng đủ các bước chính; dòng cuối ghi 'ĐÁP ÁN:' rồi IN ĐẬM kết quả cuối cùng để học sinh điền ngay.\n" +
+        "QUY TẮC ĐỊNH DẠNG BẮT BUỘC: KHÔNG BAO GIỜ dùng lệnh LaTeX như \\mathbf, \\widehat, \\left/\\right, \\frac... và KHÔNG dùng dấu $. Hình học viết dạng chữ đơn giản (ví dụ: góc C2, góc A, góc B). Viết công thức bằng chữ thường/ký hiệu Unicode (ví dụ S/72, 5 × 3, x², √2).";
+
+    let THINK_MODE = store.get("gvh_think", "1") !== "0";
+    const THINK_UNSUPPORTED = new Set();
     function requestGemini(prompt, useSearch, image = null, model = MODEL, onRetry = null, opts = {}) {
+        const wantThink = THINK_MODE && opts.think !== false && !THINK_UNSUPPORTED.has(model);
+        return requestGeminiOnce(prompt, useSearch, image, model, onRetry, Object.assign({}, opts, { _think: wantThink })).catch(err => {
+            if (wantThink && err && (err.status === 400 || /thinking/i.test(String(err.message)))) {
+                THINK_UNSUPPORTED.add(model);
+                return requestGeminiOnce(prompt, useSearch, image, model, onRetry, Object.assign({}, opts, { _think: false }));
+            }
+            throw err;
+        });
+    }
+
+    function requestGeminiOnce(prompt, useSearch, image = null, model = MODEL, onRetry = null, opts = {}) {
         return new Promise((resolve, reject) => {
-            const systemInstruction = "Bạn là một trợ lý thông minh chuyên giải toán VioEdu và Violympic. QUY TẮC BẮT BUỘC: KHÔNG BAO GIỜ sử dụng các lệnh LaTeX phức tạp như \\mathbf, \\widehat hay \\left/\\right trong câu trả lời. Đối với hình học, hãy viết dạng văn bản đơn giản (ví dụ: góc C2, góc A, góc B). Trình bày ngắn gọn, rõ ràng, luôn in đậm kết quả cuối cùng để học sinh điền ngay. Viết công thức bằng chữ thường/ký hiệu Unicode, KHÔNG dùng LaTeX và KHÔNG dùng dấu $ (ví dụ viết S/72, 5 × 3, x², √2 thay vì \\frac, \\times, ^2, \\sqrt).";
+            const parts = opts.parts ? opts.parts.slice() : [{ text: prompt }];
 
-            let parts = [
-                { text: prompt }
-            ];
-
-            const imgList = opts.images || (image ? [image] : []);
+            const imgList = opts.parts ? [] : (opts.images || (image ? [image] : []));
             imgList.forEach(im => {
                 if (im?.data && im?.mime_type) parts.push({ inline_data: { mime_type: im.mime_type, data: im.data } });
             });
 
             const body = {
-                systemInstruction: { parts: [{ text: opts.system || systemInstruction }] },
-                contents: [
-                    { role: "user", parts: parts }
-                ]
+                systemInstruction: { parts: [{ text: opts.system || SOLVER_SYSTEM }] },
+                contents: [{ role: "user", parts: parts }]
             };
-            if (opts.temperature !== undefined) body.generationConfig = { temperature: opts.temperature };
+            const genCfg = {};
+            if (opts.temperature !== undefined) genCfg.temperature = opts.temperature;
+            if (opts.json) genCfg.responseMimeType = "application/json";
+            if (opts._think) genCfg.thinkingConfig = { thinkingLevel: "high" };
+            if (Object.keys(genCfg).length) body.generationConfig = genCfg;
             if (useSearch) body.tools = [{ google_search: {} }];
 
             const API_URL = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
@@ -1671,7 +1785,7 @@
                 url: API_URL,
                 headers: { "Content-Type": "application/json", "x-goog-api-key": API_KEY },
                 data: JSON.stringify(body),
-                timeout: 60000,
+                timeout: opts._think ? 120000 : 60000,
                 onload(response) {
                     let data;
                     try {
@@ -1682,7 +1796,7 @@
                     }
 
                     if (response.status < 200 || response.status >= 300) {
-                        let errMessage = data?.error?.message || `Lỗi HTTP: ${response.status}`;
+                        const errMessage = data?.error?.message || `Lỗi HTTP: ${response.status}`;
                         let err;
                         if (errMessage.toLowerCase().includes("rate limit") || errMessage.toLowerCase().includes("quota") || response.status === 429) {
                             err = new Error("API Key đã hết hạn mức hoặc vượt quá số lần sử dụng hàng ngày! Hãy đổi sang Flash Lite nhé.");
@@ -1692,6 +1806,7 @@
                         } else {
                             err = new Error(errMessage);
                         }
+                        err.status = response.status;
                         reject(err);
                         return;
                     }
@@ -1699,7 +1814,7 @@
                 },
                 onerror() { const e = new Error("Lỗi mạng kết nối Gemini API."); e.overloaded = true; reject(e); },
                 ontimeout() { const e = new Error("Quá thời gian chờ phản hồi từ hệ thống."); e.overloaded = true; reject(e); }
-            }, { retries: 2, baseDelay: 1500, timeout: 60000, onRetry });
+            }, { retries: opts._think ? 1 : 2, baseDelay: 1500, timeout: opts._think ? 120000 : 60000, onRetry });
         });
     }
 
@@ -1765,7 +1880,6 @@
     });
 
     $("gvh-remove-image").onclick = () => clearPastedImage();
-    // Bấm vào ảnh xem trước để mở ảnh thật trong tab mới (kiểm tra ảnh chụp có đúng không)
     $("gvh-image").onclick = async () => {
         try {
             const src = $("gvh-image").src;
@@ -1787,7 +1901,6 @@
             try {
                 data = await requestGemini(prompt, useSearch, image, MODEL, onRetry);
             } catch (e1) {
-                // Model đang chọn bị quá tải/lag liên tục => tự chuyển sang model dự phòng (nhẹ, ít bị nghẽn)
                 if (e1.overloaded && MODEL !== FALLBACK_MODEL) {
                     setLoading(`🔁 ${MODEL} đang bận, chuyển sang ${FALLBACK_MODEL}...`);
                     data = await requestGemini(prompt, useSearch, image, FALLBACK_MODEL, onRetry);
@@ -1805,17 +1918,14 @@
         }
     }
 
-    // ===== OCR: đọc chữ + công thức trong ảnh bằng Gemini Vision =====
-    // Luồng: quét chữ trong trang (miễn phí) -> nếu đề có ảnh / công thức dạng ảnh / không có chữ => chụp vùng đề (hoặc lấy từng ảnh) -> Gemini chép lại.
+    // ===== OCR & CHỤP MÀN HÌNH THÔNG MINH =====
     const OCR_SYSTEM = "Bạn là công cụ OCR chính xác cho đề toán và bài tập tiếng Việt. Chỉ chép lại nội dung nhìn thấy trong ảnh. Tuyệt đối không giải bài, không bình luận, không thêm lời dẫn hay kết luận.";
     const OCR_PROMPT = "Hãy chép lại CHÍNH XÁC toàn bộ đề bài trong ảnh, đúng thứ tự từ trên xuống dưới: đề, số liệu, công thức và các phương án A, B, C, D (nếu có). Công thức viết dạng chữ dễ đọc (a/b, x², √x, ×, ≤, ≥, π). Với bảng thì chép theo từng hàng; với hình vẽ thì mô tả rất ngắn trong dấu [ ] (ví dụ: [hình tam giác ABC, góc A = 90°]). Bỏ qua menu, nút bấm, đồng hồ, điểm số. KHÔNG giải bài.";
-    const OCR_CACHE = new Map();
     const IMG_SKIP = /icon|logo|avatar|sprite|emoji|button|loading|spinner|badge|banner|star|medal|coin|crown/i;
     let ocrBusy = false;
 
     const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-    // Canvas -> JPEG base64 (nền trắng, thu nhỏ còn tối đa maxSide để gửi nhanh, đỡ lag)
     function canvasToImage(canvas, maxSide = 1800, bg = [255, 255, 255, 1]) {
         const m = Math.max(canvas.width, canvas.height) || 1;
         const k = m > maxSide ? maxSide / m : 1;
@@ -1829,50 +1939,6 @@
         return { data: url.split(",")[1], mime_type: "image/jpeg" };
     }
 
-    function drawableToCanvas(el, w, h) {
-        const c = document.createElement("canvas");
-        c.width = w || 300; c.height = h || 150;
-        const g = c.getContext("2d");
-        g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
-        g.drawImage(el, 0, 0, c.width, c.height);
-        c.getContext("2d").getImageData(0, 0, 1, 1); // ném lỗi nếu canvas bị "tainted" (ảnh khác nguồn)
-        return c;
-    }
-
-    function blobToCanvas(blob) {
-        return new Promise((resolve, reject) => {
-            const u = URL.createObjectURL(blob), im = new Image();
-            im.onload = () => { try { resolve(drawableToCanvas(im, im.naturalWidth || 400, im.naturalHeight || 200)); } catch (e) { reject(e); } finally { URL.revokeObjectURL(u); } };
-            im.onerror = () => { URL.revokeObjectURL(u); reject(new Error("decode")); };
-            im.src = u;
-        });
-    }
-
-    function fetchBlobGM(url) {
-        return new Promise((resolve, reject) => {
-            gmx({
-                method: "GET", url, responseType: "blob", timeout: 15000,
-                onload: r => (r.status >= 200 && r.status < 300 && r.response) ? resolve(r.response) : reject(new Error("HTTP " + r.status)),
-                onerror: () => reject(new Error("net")),
-                ontimeout: () => reject(new Error("timeout"))
-            }, { retries: 1 });
-        });
-    }
-
-    // Lấy 1 thẻ <img> thành canvas: thử vẽ trực tiếp -> fetch -> GM_xmlhttpRequest (vượt CORS)
-    async function imageElementToCanvas(img) {
-        try { if (img.complete && img.naturalWidth) return drawableToCanvas(img, img.naturalWidth, img.naturalHeight); } catch (e) {}
-        const src = img.currentSrc || img.src;
-        if (!src) throw new Error("no src");
-        let blob;
-        try { blob = await (await fetch(src)).blob(); }
-        catch (e) { blob = await fetchBlobGM(src); }
-        return blobToCanvas(blob);
-    }
-
-    // ===== CHỤP MÀN HÌNH THÔNG MINH: hết ảnh trắng / chữ trắng trên nền trắng =====
-    // Nguyên nhân thường gặp: vùng đề trong suốt (nền thật nằm ở thẻ cha hoặc ảnh nền) nên chữ trắng biến mất,
-    // chữ gradient (background-clip:text), hiệu ứng mờ dần chưa xong, hoặc đề nằm trong iframe khác nguồn.
     const GVH_DARK = [15, 23, 42, 1], GVH_LIGHT = [255, 255, 255, 1];
 
     function parseColor(str) {
@@ -1887,7 +1953,6 @@
     const colorLum = c => (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) / 255;
     const colorCss = c => `rgb(${Math.round(c[0])},${Math.round(c[1])},${Math.round(c[2])})`;
 
-    // Màu nền thật: đi ngược lên các thẻ cha tìm nền đặc đầu tiên
     function effectiveBackground(node) {
         let hasImage = false;
         for (let el = node; el && el.nodeType === 1; el = el.parentElement) {
@@ -1899,7 +1964,6 @@
         return { color: null, hasImage };
     }
 
-    // Độ sáng trung bình của chữ trong vùng đề (0 = đen, 1 = trắng)
     function avgTextLuminance(node) {
         const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT, {
             acceptNode: n => (n.nodeValue || "").trim().length > 1 ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT
@@ -1917,7 +1981,6 @@
         return n ? sum / n : null;
     }
 
-    // Trả về [nền ưu tiên, nền dự phòng (tương phản ngược lại)]
     function planBackgrounds(node) {
         const { color, hasImage } = effectiveBackground(node);
         const t = avgTextLuminance(node);
@@ -1928,7 +1991,6 @@
         return [primary, colorLum(primary) > 0.5 ? GVH_DARK : GVH_LIGHT];
     }
 
-    // Ảnh gần như 1 màu (trắng xóa / đen xì) => coi là chụp hỏng
     function canvasLooksBlank(canvas) {
         try {
             const k = Math.min(1, 400 / Math.max(canvas.width, canvas.height, 1));
@@ -1954,7 +2016,6 @@
         } catch (e) { return false; }
     }
 
-    // Sửa bản sao trang trước khi vẽ: tắt hiệu ứng, chữ gradient/trong suốt => chữ đặc dễ đọc
     function fixClonedDoc(clonedDoc, bg) {
         const st = clonedDoc.createElement("style");
         st.textContent = "*,*::before,*::after{animation:none!important;transition:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;mix-blend-mode:normal!important;caret-color:transparent!important;}";
@@ -1975,7 +2036,6 @@
         }
     }
 
-    // Đề nằm trong iframe khác nguồn thì html2canvas không thấy được => phải chụp thẳng màn hình
     function needsScreenCapture(node) {
         const root = node === document.body || node === document.documentElement;
         const nr = node.getBoundingClientRect();
@@ -1993,8 +2053,6 @@
         return false;
     }
 
-    // Cách 1: html2canvas (thử nhiều chế độ, tự kiểm tra ảnh trắng)
-        // Cách 1: html2canvas (thử nhiều chế độ, tự kiểm tra ảnh trắng)
     async function html2canvasSmart(node, onStatus) {
         if (typeof html2canvas === "undefined") throw new Error("Thư viện html2canvas chưa tải xong");
         const root = node === document.documentElement || node === document.body;
@@ -2036,7 +2094,6 @@
         throw lastErr || new Error("Không chụp được vùng đề");
     }
 
-    // ===== TỰ ĐỘNG TÌM VÙNG NỘI DUNG BÀI TẬP LỚN NHẤT =====
     function findMainContentArea() {
         const selectors = [
             "main", "[role='main']",
@@ -2061,7 +2118,6 @@
         return best;
     }
 
-    // ===== CHỤP TOÀN TRANG (bao quát hết bài tập) =====
     async function captureFullPage(onStatus) {
         if (typeof html2canvas === "undefined") throw new Error("Thư viện html2canvas chưa tải xong");
         const fullW = Math.max(document.documentElement.scrollWidth, document.body.scrollWidth, window.innerWidth);
@@ -2099,7 +2155,6 @@
         throw lastErr || new Error("Không chụp được toàn trang");
     }
 
-    // ===== TRÍCH XUẤT TEXT THUẦN TỪ TRANG (dùng cho OCR chữ) =====
     function extractPageText(node) {
         if (!node) return "";
         const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT, {
@@ -2124,7 +2179,6 @@
         return parts.join(" ").replace(/[ \t]{2,}/g, " ").trim();
     }
 
-    // ===== CHỤP MÀN HÌNH NATIVE (getDisplayMedia) — dùng khi Shift+bấm 📸 =====
     async function captureScreenNative() {
         if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
             throw new Error("Trình duyệt không hỗ trợ chụp màn hình native");
@@ -2155,7 +2209,6 @@
         });
     }
 
-    // ===== HÀM CHỤP TỔNG HỢP: tự chọn cách phù hợp =====
     async function captureElementSmart(node, onStatus, forceFullPage = false) {
         if (forceFullPage) return captureFullPage(onStatus);
         if (needsScreenCapture(node)) {
@@ -2171,7 +2224,6 @@
         }
     }
 
-    // ===== HELPER: đính kèm ảnh vào preview =====
     function attachCapturedImage(imgBase64, label, width, height) {
         pastedImage = { data: imgBase64.data, mime_type: imgBase64.mime_type, name: label };
         $("gvh-image").src = "data:" + imgBase64.mime_type + ";base64," + imgBase64.data;
@@ -2179,34 +2231,71 @@
         $("gvh-image-preview").style.display = "block";
     }
 
-    // ===== HANDLER: NÚT 📸 CHỤP BÀI =====
-    // Click thường: chụp vùng đề (tự phát hiện)
-    // Ctrl/Cmd + Click: chụp TOÀN TRANG
-    // Shift + Click: chụp thẳng tab (native getDisplayMedia)
+    async function captureFullPageSimple() {
+        if (typeof html2canvas === "undefined") throw new Error("html2canvas chưa tải");
+
+        const y0 = window.scrollY;
+        for (let y = 0; y < document.body.scrollHeight; y += window.innerHeight) {
+            window.scrollTo(0, y);
+            await sleep(100);
+        }
+        window.scrollTo(0, y0);
+        await sleep(400);
+
+        let W = Math.max(document.documentElement.scrollWidth, document.body.scrollWidth, window.innerWidth);
+        let H = Math.max(document.documentElement.scrollHeight, document.body.scrollHeight, window.innerHeight);
+
+        document.querySelectorAll("div, main").forEach(el => {
+            if (el.closest("#gvh-panel, #gvh-button, #gvh-lock-screen")) return;
+            const cs = getComputedStyle(el);
+            if ((cs.overflowY === "auto" || cs.overflowY === "scroll") && el.scrollHeight > H) {
+                H = el.scrollHeight;
+                W = Math.max(W, el.scrollWidth);
+            }
+        });
+
+        const scale = Math.min(2, 8000 / H, 4000 / W);
+        return html2canvas(document.body, {
+            useCORS: true,
+            allowTaint: false,
+            logging: false,
+            backgroundColor: "#ffffff",
+            scale: Math.max(0.5, scale),
+            scrollX: 0,
+            scrollY: 0,
+            windowWidth: W,
+            windowHeight: H,
+            width: W,
+            height: H,
+            x: 0,
+            y: 0,
+            ignoreElements: el => ["gvh-panel", "gvh-button", "gvh-lock-screen"].includes(el.id)
+        });
+    }
+
     $("gvh-capture").onclick = async (e) => {
-        if (ocrBusy) { alert("Đang xử lý, vui lòng đợi..."); return; }
+        if (ocrBusy) { alert("Đang xử lý, đợi chút..."); return; }
+        ocrBusy = true;
         const fullPage = e.ctrlKey || e.metaKey;
         const nativeCapture = e.shiftKey;
+        const st = $("gvh-status");
         try {
-            ocrBusy = true;
-            $("gvh-status").textContent = nativeCapture
+            st.textContent = nativeCapture
                 ? "📸 Đang mở hộp thoại chụp màn hình..."
                 : fullPage
-                    ? "📸 Đang chụp TOÀN TRANG bao quát hết bài..."
+                    ? "📸 Đang chụp TOÀN TRANG..."
                     : "📸 Đang chụp vùng đề...";
-            const onStatus = (t) => { try { $("gvh-status").textContent = t; } catch (err) {} };
 
             let canvas, label;
             if (nativeCapture) {
                 canvas = await captureScreenNative();
                 label = "Chụp tab";
             } else if (fullPage) {
-                const r = await captureFullPage(onStatus);
-                canvas = r.canvas;
+                canvas = await captureFullPageSimple();
                 label = "Toàn trang";
             } else {
                 const target = findMainContentArea() || document.body;
-                const r = await captureElementSmart(target, onStatus);
+                const r = await html2canvasSmart(target, t => { st.textContent = t; });
                 canvas = r.canvas;
                 label = "Vùng đề";
             }
@@ -2214,19 +2303,15 @@
             const img = canvasToImage(canvas, fullPage || nativeCapture ? 2200 : 1800);
             clearPastedImage();
             attachCapturedImage(img, label, canvas.width, canvas.height);
-            $("gvh-status").textContent = "✓ Đã chụp — Bấm 🔍 Quét đề hoặc 🤖 Giải bài";
+            st.textContent = `✓ Đã chụp ${canvas.width}×${canvas.height} — Bấm 🔍 Quét đề hoặc 🤖 Giải bài`;
         } catch (err) {
-            addMessage("❌ Lỗi chụp màn hình: " + err.message, "error");
-            $("gvh-status").textContent = "";
+            addMessage("❌ Lỗi chụp: " + err.message, "error");
+            st.textContent = "";
         } finally {
             ocrBusy = false;
         }
     };
 
-    // ===== HANDLER: NÚT 🔍 QUÉT ĐỀ =====
-    // Click: quét chữ trang, tự OCR ảnh khi cần
-    // Shift: ép OCR ảnh
-    // Alt: chỉ quét chữ, không OCR
     $("gvh-ocr").onclick = async (e) => {
         if (ocrBusy) { alert("Đang xử lý, vui lòng đợi..."); return; }
         const forceOCR = e.shiftKey;
@@ -2277,7 +2362,6 @@
         }
     };
 
-    // ===== HANDLER: NÚT 🤖 GIẢI BÀI =====
     $("gvh-ask").onclick = async () => {
         const text = $("gvh-question").value.trim();
         const img = pastedImage;
@@ -2290,7 +2374,6 @@
         await ask(text || "(Hãy đọc đề trong ảnh và giải chi tiết)", false, img);
     };
 
-    // ===== HANDLER: NÚT 🔎 WEB =====
     $("gvh-search").onclick = async () => {
         const text = $("gvh-question").value.trim() || selectedText();
         if (!text) { addMessage("❌ Vui lòng nhập câu hỏi hoặc bôi đen văn bản trên trang!", "error"); return; }
@@ -2298,14 +2381,12 @@
         await ask(text, true);
     };
 
-    // ===== HANDLER: NÚT 🗑 XÓA LỊCH SỬ =====
     $("gvh-clear").onclick = () => {
         if (!confirm("Xóa toàn bộ lịch sử chat?")) return;
         $("gvh-messages").innerHTML = "";
         addMessage("🗑 Đã xóa lịch sử chat. Sẵn sàng giải bài mới!", "ai");
     };
 
-    // ===== HANDLER: NÚT 💾 LƯU API =====
     $("gvh-save-api").onclick = async () => {
         const key = $("gvh-key").value.trim();
         const model = $("gvh-model").value;
@@ -2329,7 +2410,6 @@
         }
     };
 
-    // ===== HANDLER: NÚT 💾 LƯU GIAO DIỆN =====
     $("gvh-save-appearance").onclick = () => {
         const settings = {
             theme: $("gvh-theme-select").value,
@@ -2340,24 +2420,22 @@
             radius: $("gvh-radius-select").value,
             scale: $("gvh-scale-range").value
         };
-        localStorage.setItem("gvh_appearance_settings", JSON.stringify(settings));
+        saveJSON("gvh_appearance_settings", settings);
         alert("✓ Đã lưu giao diện! Tải lại trang để áp dụng.");
         location.reload();
     };
 
-    // ===== HANDLER: NÚT 💾 LƯU HỆ THỐNG (phím tắt) =====
     $("gvh-save-system").onclick = () => {
         if (tempShortcut) {
             TOGGLE_SHORTCUT = tempShortcut;
-            localStorage.setItem("gvh_shortcut_obj", JSON.stringify(tempShortcut));
+            saveJSON("gvh_shortcut_obj", tempShortcut);
             const st = $("gvh-system-status");
             st.style.color = "#34d399";
             st.textContent = "✓ Đã lưu phím tắt: " + tempShortcut.display;
-            setTimeout(() => st.textContent = "", 3000);
+            setTimeout(() => { st.textContent = ""; }, 3000);
         }
     };
 
-    // ===== HANDLER: NÚT 🗕 THU GỌN & ✕ ĐÓNG =====
     const hidePanel = () => {
         panel.classList.remove("gvh-show");
         panel.classList.add("gvh-hide");
@@ -2366,127 +2444,18 @@
     $("gvh-minimize-btn").onclick = hidePanel;
     $("gvh-close").onclick = hidePanel;
 
-    // ===== KHỞI ĐỘNG: bind Enter để gửi nhanh =====
     $("gvh-question").addEventListener("keydown", (e) => {
         if (e.key === "Enter" && !e.shiftKey) {
             e.preventDefault();
             $("gvh-ask").click();
         }
     });
-    // ============================================================
-    // 🔥 CHỤP TOÀN TRANG — 1 HÀM DUY NHẤT, ĐƠN GIẢN, CHẠY ĐƯỢC
-    // Ctrl + Click nút 📸 = chụp full hết trang
-    // ============================================================
-    async function captureFullPageSimple() {
-        if (typeof html2canvas === "undefined") throw new Error("html2canvas chưa tải");
-
-        // 1. Cuộn hết trang để lazy-load ảnh
-        const y0 = window.scrollY;
-        for (let y = 0; y < document.body.scrollHeight; y += window.innerHeight) {
-            window.scrollTo(0, y);
-            await new Promise(r => setTimeout(r, 100));
-        }
-        window.scrollTo(0, y0);
-        await new Promise(r => setTimeout(r, 400));
-
-        // 2. Đo kích thước THẬT (bao gồm cả scroll container con nếu có)
-        let W = Math.max(document.documentElement.scrollWidth, document.body.scrollWidth, window.innerWidth);
-        let H = Math.max(document.documentElement.scrollHeight, document.body.scrollHeight, window.innerHeight);
-
-        // Nếu có div scroll con cao hơn body thì lấy div đó
-        document.querySelectorAll('div, main').forEach(el => {
-            if (el.closest('#gvh-panel, #gvh-button, #gvh-lock-screen')) return;
-            const cs = getComputedStyle(el);
-            if ((cs.overflowY === 'auto' || cs.overflowY === 'scroll') && el.scrollHeight > H) {
-                H = el.scrollHeight;
-                W = Math.max(W, el.scrollWidth);
-            }
-        });
-
-        // 3. Chụp với scale vừa đủ để chữ đọc được mà không vỡ canvas
-        const scale = Math.min(2, 8000 / H, 4000 / W);
-        const canvas = await html2canvas(document.body, {
-            useCORS: true,
-            allowTaint: false,
-            logging: false,
-            backgroundColor: "#ffffff",
-            scale: Math.max(0.5, scale),
-            scrollX: 0,
-            scrollY: 0,
-            windowWidth: W,
-            windowHeight: H,
-            width: W,
-            height: H,
-            x: 0,
-            y: 0,
-            ignoreElements: el => ['gvh-panel', 'gvh-button', 'gvh-lock-screen'].includes(el.id)
-        });
-        return canvas;
-    }
-
-    // GHI ĐÈ handler nút 📸 (cũ sẽ bị thay thế hoàn toàn)
-    $("gvh-capture").onclick = async (e) => {
-        if (ocrBusy) { alert("Đang xử lý, đợi chút..."); return; }
-        ocrBusy = true;
-        const fullPage = e.ctrlKey || e.metaKey;
-        const st = $("gvh-status");
-        try {
-            st.textContent = fullPage ? "📸 Đang chụp TOÀN TRANG..." : "📸 Đang chụp vùng đề...";
-
-            let canvas;
-            if (fullPage) {
-                canvas = await captureFullPageSimple();
-            } else {
-                // Chụp vùng đề: dùng html2canvasSmart có sẵn
-                const target = document.querySelector('main, .question-content, .exam-content, #content') || document.body;
-                const r = await html2canvasSmart(target, t => st.textContent = t);
-                canvas = r.canvas;
-            }
-
-            // Chuyển sang JPEG, giới hạn cạnh dài 3000px để Gemini đọc được
-            const maxSide = 3000;
-            const k = Math.min(1, maxSide / Math.max(canvas.width, canvas.height));
-            const c2 = document.createElement("canvas");
-            c2.width = Math.round(canvas.width * k);
-            c2.height = Math.round(canvas.height * k);
-            const g = c2.getContext("2d");
-            g.fillStyle = "#ffffff";
-            g.fillRect(0, 0, c2.width, c2.height);
-            g.drawImage(canvas, 0, 0, c2.width, c2.height);
-            const dataUrl = c2.toDataURL("image/jpeg", 0.9);
-
-            // Đính kèm vào preview
-            clearPastedImage();
-            pastedImage = {
-                data: dataUrl.split(",")[1],
-                mime_type: "image/jpeg",
-                name: fullPage ? "Toàn trang" : "Vùng đề"
-            };
-            $("gvh-image").src = dataUrl;
-            $("gvh-image-name").textContent = `🖼️ ${pastedImage.name} (${canvas.width}×${canvas.height})`;
-            $("gvh-image-preview").style.display = "block";
-
-            st.textContent = `✓ Đã chụp ${canvas.width}×${canvas.height} — Bấm 🤖 Giải bài`;
-        } catch (err) {
-            addMessage("❌ Lỗi chụp: " + err.message, "error");
-            st.textContent = "";
-        } finally {
-            ocrBusy = false;
-        }
-    };
-
-    // Cập nhật tooltip
-    $("gvh-capture").title = "Click: chụp vùng đề • Ctrl+Click: chụp TOÀN TRANG";
 
     // ============================================================
     // 🔄 CẬP NHẬT TỪ XA & KIỂM TRA PHIÊN BẢN ĐANG DÙNG
-    // Firebase: nhánh "app_config" = { latest, min_version, notes }
-    //  - latest      : bản mới nhất  -> hiện banner "Có bản mới"
-    //  - min_version : bản tối thiểu -> bản cũ hơn bị khóa cho tới khi cập nhật (admin không bị khóa)
-    // Link tải nằm cố định trong script (UPDATE_URL), không đọc từ Firebase.
     // ============================================================
     const UPDATE_CHECK_INTERVAL = 30 * 60 * 1000;
-    let updateInfo = (() => { try { return JSON.parse(store.get("gvh_update_cache", "null")); } catch (e) { return null; } })();
+    let updateInfo = safeJSON("gvh_update_cache");
 
     function keyVersions(rec) {
         const devs = (rec && rec.devices) || {};
@@ -2499,9 +2468,9 @@
         if (!el) return;
         const count = {};
         let total = 0;
-        for (const k in data) {
+        for (const k of Object.keys(data || {})) {
             const devs = (data[k] && data[k].devices) || {};
-            for (const id in devs) {
+            for (const id of Object.keys(devs)) {
                 const v = (devs[id] && devs[id].version) || "cũ";
                 count[v] = (count[v] || 0) + 1;
                 total++;
@@ -2545,7 +2514,7 @@
         h.textContent = "🔄 Cần cập nhật phiên bản";
         const p = document.createElement("div");
         p.style.cssText = "font-size:13px; line-height:1.6; color:#cbd5e1; margin-bottom:16px; white-space:pre-wrap;";
-        p.textContent = `Bạn đang dùng v${CURRENT_VERSION}, bản này không còn được hỗ trợ.\nHãy cập nhật lên v${s.latest || updateInfo.min} để tiếp tục.` + (s.notes ? `\n\n📝 ${s.notes}` : "");
+        p.textContent = `Bạn đang dùng v${CURRENT_VERSION}, bản này không còn được hỗ trợ.\nHãy cập nhật lên v${s.latest || (updateInfo && updateInfo.min) || ""} để tiếp tục.` + (s.notes ? `\n\n📝 ${s.notes}` : "");
         const b1 = document.createElement("button");
         b1.textContent = "⬇ Cập nhật ngay";
         b1.style.cssText = "background:linear-gradient(135deg,#10b981,#047857); color:#fff; border:none; padding:10px 16px; border-radius:12px; font-weight:700; cursor:pointer; margin-right:8px;";
@@ -2566,16 +2535,16 @@
             banner.style.display = s.hasNew ? "flex" : "none";
             $("gvh-update-banner-text").textContent = `🚀 Có bản mới v${s.latest} (đang dùng v${CURRENT_VERSION})`;
         }
-        $("gvh-ver-current").textContent = "v" + CURRENT_VERSION;
-        $("gvh-ver-latest").textContent = s.latest ? "v" + s.latest : "chưa rõ";
-        $("gvh-ver-update-btn").style.display = s.hasNew ? "block" : "none";
-        $("gvh-ver-notes").textContent = s.hasNew && s.notes ? "📝 " + s.notes : "";
+        if ($("gvh-ver-current")) $("gvh-ver-current").textContent = "v" + CURRENT_VERSION;
+        if ($("gvh-ver-latest")) $("gvh-ver-latest").textContent = s.latest ? "v" + s.latest : "chưa rõ";
+        if ($("gvh-ver-update-btn")) $("gvh-ver-update-btn").style.display = s.hasNew ? "block" : "none";
+        if ($("gvh-ver-notes")) $("gvh-ver-notes").textContent = s.hasNew && s.notes ? "📝 " + s.notes : "";
         showForcedOverlay(s.forced, s);
     }
 
     async function checkForUpdate(manual) {
         const st = $("gvh-update-status");
-        if (manual) { st.style.color = "#38bdf8"; st.textContent = "🔄 Đang kiểm tra phiên bản mới..."; }
+        if (manual && st) { st.style.color = "#38bdf8"; st.textContent = "🔄 Đang kiểm tra phiên bản mới..."; }
         try {
             const cfg = (await fbRequest("GET", "app_config")) || {};
             const latest = VER_RE.test(String(cfg.latest || "")) ? String(cfg.latest) : null;
@@ -2585,20 +2554,20 @@
             store.set("gvh_update_cache", JSON.stringify(updateInfo));
             store.set("gvh_update_checked", String(Date.now()));
             renderUpdateUI();
-            if (manual) {
+            if (manual && st) {
                 const s = updateState();
                 st.style.color = s.hasNew ? "#fbbf24" : "#34d399";
                 st.textContent = s.hasNew ? `🚀 Có bản mới v${s.latest}!` : "✓ Bạn đang dùng bản mới nhất.";
                 setTimeout(() => { st.textContent = ""; }, 5000);
             }
         } catch (e) {
-            if (manual) { st.style.color = "#f87171"; st.textContent = "❌ Không kiểm tra được (lỗi mạng), thử lại sau."; }
+            if (manual && st) { st.style.color = "#f87171"; st.textContent = "❌ Không kiểm tra được (lỗi mạng), thử lại sau."; }
         }
     }
 
     function maybeAutoCheck() {
         if (document.hidden || navigator.onLine === false) return;
-        const last = parseInt(store.get("gvh_update_checked", "0")) || 0;
+        const last = parseInt(store.get("gvh_update_checked", "0"), 10) || 0;
         if (Date.now() - last >= UPDATE_CHECK_INTERVAL) checkForUpdate(false);
     }
 
@@ -2606,7 +2575,6 @@
     $("gvh-ver-update-btn").onclick = openUpdatePage;
     $("gvh-update-banner-btn").onclick = openUpdatePage;
 
-    // Admin: đăng thông báo cập nhật lên Firebase
     if (isAdmin) {
         $("gvh-admin-latest").value = (updateInfo && updateInfo.latest) || CURRENT_VERSION;
         $("gvh-admin-minver").value = (updateInfo && updateInfo.min) || "";
@@ -2618,7 +2586,7 @@
             const notes = $("gvh-admin-notes").value.trim().slice(0, 500);
             if (!VER_RE.test(latest) || (min && !VER_RE.test(min))) {
                 st.style.color = "#f87171";
-                st.textContent = "⚠️ Phiên bản phải dạng số, ví dụ 12.4.9";
+                st.textContent = "⚠️ Phiên bản phải dạng số, ví dụ 12.4.15";
                 return;
             }
             if (min && cmpVer(min, latest) > 0) {
@@ -2639,6 +2607,605 @@
         };
     }
 
+    // ============================================================
+    // 🎯 TỰ CHỌN ĐÁP ÁN & 🚀 TỰ LÀM TẤT CẢ
+    // ============================================================
+    let autoBusy = false;
+    let autoStopFlag = false;
+    const AUTO_SYSTEM = "Bạn là gia sư giải toán và bài tập VioEdu, Violympic cực kỳ cẩn thận, ưu tiên ĐỘ CHÍNH XÁC hơn tốc độ.\n" + CAREFUL_RULES + "\nBạn trả lời DUY NHẤT bằng một JSON hợp lệ, không kèm bất kỳ chữ nào ngoài JSON, không dùng markdown. Phần lời giải nằm trong trường \"work\" và \"check\" của JSON (phải viết TRƯỚC khi đưa ra đáp án).";
+    const AUTO_UI_SKIP = "#gvh-panel, #gvh-button, #gvh-lock-screen";
+    const AUTO_NAV_SKIP = "nav, header, footer, aside, .menu, .sidebar";
+    const AUTO_SELECTOR = '[class*="answer" i], [class*="option" i], [class*="choice" i], [class*="radio" i], [class*="dap-an" i], [class*="dapan" i], [role="radio"], [role="checkbox"], [role="option"]';
+    const AUTO_CLASS_RE = /answer|option|choice|radio|dap-?an|(^|[\s_-])(opt|ans)([\s_-]|$)/i;
+    const AUTO_SELECTED_RE = /(^|[\s_-])(selected|active|checked|chosen|picked)([\s_-]|$)/i;
+    const autoRgb = c => `rgb(${Math.round(c[0])},${Math.round(c[1])},${Math.round(c[2])})`;
+
+    function autoDocs() {
+        const docs = [document];
+        document.querySelectorAll("iframe").forEach(f => {
+            try { const d = f.contentDocument; if (d && d.body) docs.push(d); } catch (e) {}
+        });
+        return docs;
+    }
+
+    function autoVisible(el) {
+        if (!el || !el.getBoundingClientRect || !el.ownerDocument.defaultView) return false;
+        const r = el.getBoundingClientRect();
+        if (r.width < 8 || r.height < 8) return false;
+        const cs = el.ownerDocument.defaultView.getComputedStyle(el);
+        return cs.display !== "none" && cs.visibility !== "hidden" && parseFloat(cs.opacity) > 0.05;
+    }
+
+    const AUTO_MATH_SEL = "img, svg, canvas, .katex, mjx-container, .MathJax, .MathJax_Display, math";
+    function autoText(el) {
+        const c = el.cloneNode(true);
+        c.querySelectorAll(".katex").forEach(k => {
+            const a = k.querySelector('annotation[encoding="application/x-tex"]');
+            if (a) k.replaceWith(c.ownerDocument.createTextNode(" " + a.textContent + " "));
+        });
+        c.querySelectorAll(".katex-mathml, mjx-assistive-mml, .MJX_Assistive_MathML, .MathJax_Preview, script, style").forEach(n => n.remove());
+        return (c.textContent || "").replace(/\s+/g, " ").trim();
+    }
+    const autoClass = el => (typeof el.className === "string" ? el.className : "");
+
+    function autoHolder(inp) {
+        let best = null, el = inp.parentElement;
+        for (let i = 0; i < 5 && el; i++, el = el.parentElement) {
+            if (el.querySelectorAll("input[type=radio], input[type=checkbox]").length > 1) break;
+            if (autoVisible(el)) best = el;
+        }
+        return best || (autoVisible(inp) ? inp : null);
+    }
+
+    function autoGeoCandidates(doc) {
+        const win = doc.defaultView, out = [];
+        const vh = win.innerHeight;
+        const all = doc.body.querySelectorAll("div, li, label, button, a, td, section, p, span");
+        let n = 0;
+        for (const el of all) {
+            if (++n > 6000) break;
+            if (el.closest(AUTO_UI_SKIP) || el.closest(AUTO_NAV_SKIP)) continue;
+            const r = el.getBoundingClientRect();
+            if (r.width < 60 || r.width > 800 || r.height < 26 || r.height > 260) continue;
+            if (r.bottom < 0 || r.top > vh) continue;
+            const cs = win.getComputedStyle(el);
+            if (cs.display === "none" || cs.visibility === "hidden" || parseFloat(cs.opacity) < 0.05) continue;
+            const boxy = cs.cursor === "pointer" || cs.boxShadow !== "none"
+                || (cs.backgroundColor !== "rgba(0, 0, 0, 0)" && cs.backgroundColor !== "transparent")
+                || ["Top", "Right", "Bottom", "Left"].some(s => parseFloat(cs["border" + s + "Width"]) > 0 && cs["border" + s + "Style"] !== "none");
+            if (!boxy) continue;
+            if (el.querySelector("input[type=text], input[type=number], textarea, button")) continue;
+            const hasMath = !!el.querySelector(AUTO_MATH_SEL);
+            const txt = autoText(el);
+            if ((!txt && !hasMath) || txt.length > 120) continue;
+            out.push(el);
+        }
+        return out;
+    }
+
+    function autoFindAnchor(doc) {
+        const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
+        let t, found = null;
+        while ((t = walker.nextNode())) {
+            const v = t.nodeValue || "";
+            if (v.length < 120 && /ch[ọo]n[^.]{0,25}đ[áa]p\s*[áa]n/i.test(v) && t.parentElement && !t.parentElement.closest(AUTO_UI_SKIP) && autoVisible(t.parentElement)) {
+                found = t.parentElement.getBoundingClientRect();
+            }
+        }
+        return found;
+    }
+
+    const autoDebug = { cands: 0 };
+    function autoFindOptionGroup(area) {
+        let best = null;
+        autoDebug.cands = 0;
+        for (const doc of autoDocs()) {
+            const win = doc.defaultView;
+            const set = new Set();
+            doc.querySelectorAll("input[type=radio], input[type=checkbox]").forEach(inp => {
+                if (inp.closest(AUTO_UI_SKIP) || inp.disabled) return;
+                const h = autoHolder(inp);
+                if (h) set.add(h);
+            });
+            doc.querySelectorAll(AUTO_SELECTOR).forEach(el => {
+                if (el.closest(AUTO_UI_SKIP) || el.closest(AUTO_NAV_SKIP) || !autoVisible(el)) return;
+                const r = el.getBoundingClientRect();
+                if (r.width > 900 || r.height > 500) return;
+                if (!autoText(el) && !el.querySelector("img, svg, canvas, input")) return;
+                if (el.querySelector("input[type=text], input[type=number], textarea")) return;
+                set.add(el);
+            });
+            try { autoGeoCandidates(doc).forEach(el => set.add(el)); } catch (e) {}
+            const anchor = autoFindAnchor(doc);
+            let list = [...set];
+            autoDebug.cands += list.length;
+            list = list.filter(a => list.filter(b => b !== a && a.contains(b)).length < 2);
+            list = list.filter(a => !list.some(b => b !== a && b.contains(a)));
+
+            const buckets = new Map();
+            const add = (key, el) => { if (!key) return; if (!buckets.has(key)) buckets.set(key, []); buckets.get(key).push(el); };
+            list.forEach(el => { add(el.parentElement, el); add(el.parentElement && el.parentElement.parentElement, el); });
+
+            buckets.forEach(els => {
+                const n = els.length;
+                if (n < 2 || n > 10 || !els.every(e => e.tagName === els[0].tagName)) return;
+                let score = 0;
+                if (n >= 3 && n <= 5) score += 4; else if (n === 2) score += 2;
+                if (els.some(e => e.matches("input") || e.querySelector("input[type=radio], input[type=checkbox]"))) score += 3;
+                if (els.filter(e => win.getComputedStyle(e).cursor === "pointer").length >= n * 0.6) score += 2;
+                if (els.every(e => autoText(e) || e.querySelector("img, svg, canvas"))) score += 1;
+                if (doc === document && area && els.every(e => area.contains(e))) score += 2;
+                const hs = els.map(e => e.getBoundingClientRect().height);
+                if (Math.max(...hs) / Math.max(1, Math.min(...hs)) < 2.5) score += 1;
+                if (els.every(e => { const r = e.getBoundingClientRect(); return r.bottom > 0 && r.top < win.innerHeight; })) score += 1;
+                if (els.every(e => AUTO_CLASS_RE.test(autoClass(e)))) score += 2;
+                if (anchor) {
+                    const top = Math.min(...els.map(e => e.getBoundingClientRect().top));
+                    if (top >= anchor.bottom - 8) { score += 4; if (top - anchor.bottom < 400) score += 1; } else score -= 2;
+                }
+                if (score >= 5 && (!best || score > best.score)) {
+                    const sorted = els.slice().sort((a, b) => (a.compareDocumentPosition(b) & 4) ? -1 : 1);
+                    best = { els: sorted, score, doc };
+                }
+            });
+        }
+        return best;
+    }
+
+    function autoFindTextInputs(area) {
+        const out = [];
+        autoDocs().forEach(doc => {
+            doc.querySelectorAll('input:not([type]), input[type=text], input[type=number], input[type=tel], input[type=search], textarea, [contenteditable=""], [contenteditable="true"]').forEach(el => {
+                if (el.closest(AUTO_UI_SKIP) || el.closest(AUTO_NAV_SKIP) || el.disabled || el.readOnly || !autoVisible(el)) return;
+                if (doc === document && area && !area.contains(el)) return;
+                out.push(el);
+            });
+        });
+        return out.slice(0, 12);
+    }
+
+    function autoFetchBlob(url) {
+        return new Promise((resolve, reject) => {
+            gmx({
+                method: "GET", url, responseType: "blob", timeout: 15000,
+                onload: r => (r.status >= 200 && r.status < 300 && r.response) ? resolve(r.response) : reject(new Error("HTTP " + r.status)),
+                onerror: () => reject(new Error("net")), ontimeout: () => reject(new Error("timeout"))
+            }, { retries: 1 });
+        });
+    }
+    function autoDrawable(src, w, h) {
+        const c = document.createElement("canvas");
+        c.width = w || 300; c.height = h || 150;
+        const g = c.getContext("2d");
+        g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
+        g.drawImage(src, 0, 0, c.width, c.height);
+        g.getImageData(0, 0, 1, 1);
+        return c;
+    }
+    async function autoImgToCanvas(img) {
+        try { if (img.complete && img.naturalWidth) return autoDrawable(img, img.naturalWidth, img.naturalHeight); } catch (e) {}
+        const src = img.currentSrc || img.src;
+        if (!src) throw new Error("no src");
+        let blob;
+        try { blob = await (await fetch(src)).blob(); } catch (e) { blob = await autoFetchBlob(src); }
+        return new Promise((resolve, reject) => {
+            const u = URL.createObjectURL(blob), im = new Image();
+            im.onload = () => { try { resolve(autoDrawable(im, im.naturalWidth || 400, im.naturalHeight || 200)); } catch (e) { reject(e); } finally { URL.revokeObjectURL(u); } };
+            im.onerror = () => { URL.revokeObjectURL(u); reject(new Error("decode")); };
+            im.src = u;
+        });
+    }
+    async function autoElementImage(el) {
+        const img = el.querySelector("img");
+        if (img) { try { return canvasToImage(await autoImgToCanvas(img), 700); } catch (e) {} }
+        if (typeof html2canvas === "undefined") throw new Error("no html2canvas");
+        let bg = [255, 255, 255, 1];
+        try { bg = planBackgrounds(el)[0]; } catch (e) {}
+        const c = await html2canvas(el, { useCORS: true, allowTaint: false, backgroundColor: autoRgb(bg), scale: 1.5, logging: false });
+        return canvasToImage(c, 700, bg);
+    }
+
+    async function autoAskGemini(parts, onRetry) {
+        const opts = { system: AUTO_SYSTEM, temperature: 0, json: true, parts };
+        let data;
+        try {
+            data = await requestGemini("", false, null, MODEL, onRetry, opts);
+        } catch (e) {
+            if (e.overloaded && MODEL !== FALLBACK_MODEL) data = await requestGemini("", false, null, FALLBACK_MODEL, onRetry, opts);
+            else throw e;
+        }
+        return extractOutput(data);
+    }
+    function autoParseJson(txt) {
+        const t = String(txt || "").trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+        try { return JSON.parse(t); } catch (e) {}
+        const m = t.match(/\{[\s\S]*\}/);
+        if (m) { try { return JSON.parse(m[0]); } catch (e) {} }
+        return null;
+    }
+    function autoChoiceIndexes(v, max) {
+        const out = [];
+        [].concat(v === undefined || v === null ? [] : v).forEach(x => {
+            let n = typeof x === "number" ? x : parseInt(String(x).trim(), 10);
+            if (isNaN(n)) { const m = String(x).trim().toUpperCase().match(/^[A-J]/); if (m) n = m[0].charCodeAt(0) - 64; }
+            if (n >= 1 && n <= max && !out.includes(n)) out.push(n);
+        });
+        return out;
+    }
+
+    function autoIsSelected(el) {
+        const inp = el.matches("input") ? el : el.querySelector("input[type=radio], input[type=checkbox]");
+        if (inp) return !!inp.checked;
+        const aria = el.getAttribute("aria-checked") || el.getAttribute("aria-selected") || el.getAttribute("aria-pressed");
+        return aria === "true" || AUTO_SELECTED_RE.test(autoClass(el));
+    }
+    function autoMark(el, color = "#22c55e") {
+        const oldO = el.style.outline, oldOff = el.style.outlineOffset;
+        el.style.outline = "3px solid " + color; el.style.outlineOffset = "2px";
+        setTimeout(() => { el.style.outline = oldO; el.style.outlineOffset = oldOff; }, 5000);
+    }
+    async function autoClick(el) {
+        const doc = el.ownerDocument, win = doc.defaultView;
+        const inp = el.matches("input") ? el : el.querySelector("input[type=radio], input[type=checkbox]");
+        try { el.scrollIntoView({ block: "center", inline: "nearest" }); } catch (e) {}
+        await sleep(80);
+        const r = el.getBoundingClientRect();
+        const x = r.left + r.width / 2, y = r.top + r.height / 2;
+        let t = doc.elementFromPoint(x, y);
+        if (!t || !(el.contains(t) || t.contains(el))) t = el;
+        const mk = (type, C, extra) => new C(type, Object.assign({ bubbles: true, cancelable: true, composed: true, view: win, clientX: x, clientY: y, button: 0, buttons: type.endsWith("down") ? 1 : 0 }, extra || {}));
+        const ptr = { pointerId: 1, pointerType: "mouse", isPrimary: true };
+        if (win.PointerEvent) t.dispatchEvent(mk("pointerdown", win.PointerEvent, ptr));
+        t.dispatchEvent(mk("mousedown", win.MouseEvent));
+        if (win.PointerEvent) t.dispatchEvent(mk("pointerup", win.PointerEvent, ptr));
+        t.dispatchEvent(mk("mouseup", win.MouseEvent));
+        t.dispatchEvent(mk("click", win.MouseEvent));
+        await sleep(120);
+        if (inp && !inp.checked) { try { inp.click(); } catch (e) {} await sleep(80); }
+    }
+    function autoFill(el, value) {
+        const win = el.ownerDocument.defaultView;
+        el.focus();
+        if (el.isContentEditable) { el.textContent = value; }
+        else {
+            const proto = el.tagName === "TEXTAREA" ? win.HTMLTextAreaElement.prototype : win.HTMLInputElement.prototype;
+            const setter = Object.getOwnPropertyDescriptor(proto, "value");
+            if (setter && setter.set) setter.set.call(el, value); else el.value = value;
+        }
+        ["input", "change"].forEach(t => el.dispatchEvent(new win.Event(t, { bubbles: true })));
+        el.dispatchEvent(new win.KeyboardEvent("keyup", { bubbles: true, key: "0" }));
+    }
+    const autoHint = el => ([el.getAttribute("placeholder"), el.getAttribute("aria-label"), el.getAttribute("title"), el.getAttribute("name"), el.parentElement ? autoText(el.parentElement).slice(0, 80) : ""].filter(Boolean).join(" | ")).slice(0, 120);
+
+    async function confirmVipAccess() {
+        const s = readSession();
+        if (!s) return false;
+        if (s.type === "admin") return true;
+        try {
+            const d = await fetchKeyData(s.key);
+            const exp = d && d.expire_date ? new Date(d.expire_date) : null;
+            if (!exp || isNaN(exp.getTime()) || new Date() >= exp) return false;
+            const v = isVipData(s.key, d);
+            if (v !== IS_VIP) setVip(v);
+            return v;
+        } catch (e) { return IS_VIP; }
+    }
+
+    async function autoSolveOnce(ev, dry, fresh, onStatus, onRetry) {
+        onStatus("🎯 Đang tìm các ô đáp án trên màn hình...");
+        const area = findMainContentArea();
+        const group = autoFindOptionGroup(area);
+        const inputs = autoFindTextInputs(area);
+        if (!group && !inputs.length) throw new Error(`Không tìm thấy ô đáp án nào trên trang (đã xét ${autoDebug.cands} thẻ). Hãy cuộn tới phần câu hỏi rồi thử lại.`);
+
+        let qText = (fresh ? "" : $("gvh-question").value.trim()) || extractPageText(area || document.body);
+        qText = qText.slice(0, 5000);
+        const optEls = group ? group.els : [];
+        const root = area || document.body;
+        const hasContentImg = [...root.querySelectorAll("img")].some(im =>
+            !im.closest(AUTO_UI_SKIP) && !optEls.some(o => o.contains(im)) && !IMG_SKIP.test(im.currentSrc || im.src || "") && im.getBoundingClientRect().width >= 24);
+        const hasMathMarkup = [...root.querySelectorAll(".katex, mjx-container, .MathJax, math")].some(m => !optEls.some(o => o.contains(m)));
+        let qImg = null;
+        if (pastedImage && !fresh) qImg = pastedImage;
+        else if ((ev && ev.shiftKey) || hasContentImg || hasMathMarkup || qText.length < 25) {
+            onStatus("📸 Đề có ảnh/công thức, đang chụp vùng đề...");
+            try { const r = await captureElementSmart(root, onStatus); qImg = canvasToImage(r.canvas, 1600); } catch (e) {}
+        }
+
+        const parts = [{ text: "ĐỀ BÀI (chữ đọc từ trang, có thể thiếu công thức dạng ảnh):\n" + (qText || "(không có chữ, xem ảnh)") }];
+        if (qImg) { parts.push({ text: "ẢNH CHỤP ĐỀ:" }); parts.push({ inline_data: { mime_type: qImg.mime_type, data: qImg.data } }); }
+        const optInfo = [];
+        if (group) {
+            parts.push({ text: "\nCÁC LỰA CHỌN (đánh số theo thứ tự hiển thị trên màn hình):" });
+            let imgCount = 0;
+            for (let i = 0; i < optEls.length; i++) {
+                const txt = autoText(optEls[i]);
+                const needImg = (!txt || optEls[i].querySelector(AUTO_MATH_SEL)) && imgCount < 8;
+                let oi = null;
+                if (needImg) {
+                    onStatus(`🖼️ Đang đọc ảnh đáp án ${i + 1}/${optEls.length}...`);
+                    try { oi = await autoElementImage(optEls[i]); imgCount++; } catch (e) {}
+                }
+                optInfo.push({ text: txt, hasImg: !!oi });
+                parts.push({ text: `[${i + 1}] ${txt || (oi ? "(xem ảnh)" : "(trống)")}` });
+                if (oi) parts.push({ inline_data: { mime_type: oi.mime_type, data: oi.data } });
+            }
+        }
+        if (inputs.length) {
+            parts.push({ text: "\nCÁC Ô NHẬP ĐÁP ÁN (đánh số theo thứ tự):\n" + inputs.map((el, i) => `{${i + 1}} ${autoHint(el) || "(ô nhập)"}`).join("\n") });
+        }
+        parts.push({ text: `\nHãy giải bài THẬT CẨN THẬN rồi trả về DUY NHẤT một JSON dạng (giữ đúng thứ tự các trường):\n{"work":"lời giải từng bước, đủ phép tính","check":"kiểm tra lại bằng cách khác và kết quả kiểm tra","choices":[số thứ tự các lựa chọn ĐÚNG],"inputs":{"1":"giá trị ô nhập 1"},"note":"giải thích rất ngắn (tối đa 25 từ)"}\n- Phải điền "work" và "check" xong rồi mới quyết định "choices"/"inputs". Nếu bước kiểm tra cho kết quả khác thì giải lại và sửa cho đến khi hai cách khớp nhau.\n- Với câu chọn đáp án: so sánh với TỪNG phương án, loại trừ các phương án sai trước khi chọn.\n- Nếu đề thiếu dữ kiện / ảnh không rõ / không chắc chắn: để "choices" là [] và "inputs" là {} và ghi lý do vào "note", KHÔNG đoán bừa.\n- Câu chọn 1 đáp án: "choices" có đúng 1 số. Câu chọn nhiều đáp án: liệt kê tất cả đáp án đúng.\n- Câu điền kết quả: để "choices" là [] và điền "inputs" theo số thứ tự ô nhập; viết số/chữ đúng định dạng đề yêu cầu, không kèm đơn vị nếu ô đã có sẵn đơn vị.\n- Nếu không có lựa chọn thì "choices" là [], nếu không có ô nhập thì "inputs" là {}.` });
+
+        onStatus("🧠 Gemini đang giải bài...");
+        const raw = await autoAskGemini(parts, onRetry);
+        if (autoStopFlag) throw new Error("Đã dừng theo yêu cầu.");
+        const res = autoParseJson(raw);
+        if (!res) throw new Error("AI trả lời không đúng định dạng, hãy thử lại.");
+
+        const report = [];
+        let choices = autoChoiceIndexes(res.choices !== undefined ? res.choices : (res.choice !== undefined ? res.choice : res.answer), optEls.length);
+        const hasRadio = optEls.some(e => e.matches("input[type=radio]") || e.querySelector("input[type=radio]"));
+        if (hasRadio && choices.length > 1) choices = [choices[0]];
+
+        for (const n of choices) {
+            const el = optEls[n - 1];
+            autoMark(el);
+            const label = optInfo[n - 1].text ? optInfo[n - 1].text.slice(0, 60) : "(đáp án dạng ảnh)";
+            if (dry) { report.push(`Đáp án ${n}: ${label} — đã đánh dấu khung xanh (chưa bấm)`); continue; }
+            if (autoIsSelected(el)) { report.push(`Đáp án ${n}: ${label} — đã được chọn sẵn`); continue; }
+            await autoClick(el);
+            report.push(`Đáp án ${n}: ${label} — đã bấm chọn`);
+            await sleep(150);
+        }
+
+        const iv = res.inputs;
+        if (iv && inputs.length) {
+            const entries = Array.isArray(iv) ? iv.map((v, i) => [String(i + 1), v]) : Object.entries(iv);
+            for (const [k, v] of entries) {
+                const el = inputs[parseInt(k, 10) - 1];
+                if (!el || v === undefined || v === null || String(v).trim() === "") continue;
+                autoMark(el);
+                if (dry) { report.push(`Ô nhập ${k}: ${v} — gợi ý (chưa điền)`); continue; }
+                autoFill(el, String(v).trim());
+                report.push(`Ô nhập ${k}: đã điền "${String(v).trim()}"`);
+            }
+        }
+
+        if (!report.length) throw new Error("AI không chọn được đáp án nào khớp với các ô trên trang." + (res.note ? " Ghi chú của AI: " + String(res.note).slice(0, 200) : ""));
+        const note = res.note ? "\n💡 " + String(res.note).slice(0, 200) : "";
+        return { report, note };
+    }
+
+    const AUTO_KW_CONFIRM = ["xác nhận", "trả lời", "gửi đáp án", "kiểm tra", "chốt", "đồng ý"];
+    const AUTO_KW_NEXT = ["câu tiếp", "câu sau", "tiếp theo", "tiếp tục", "làm tiếp", "bài tiếp", "next"];
+    const AUTO_FINAL_RE = /nộp|kết thúc|hoàn thành|thoát|xem kết quả|làm lại|finish|submit/i;
+    const autoFlag = k => store.get(k, "1") !== "0";
+    function autoKw(key, def) {
+        const raw = String(store.get(key, "") || "").trim();
+        const list = raw ? raw.split(",").map(x => x.trim().toLowerCase()).filter(Boolean) : [];
+        return list.length ? list : def;
+    }
+    function autoInFinalDialog(el) {
+        const d = el.closest('[role="dialog"], [class*="modal" i], [class*="popup" i]');
+        return !!d && AUTO_FINAL_RE.test(autoText(d).slice(0, 300).toLowerCase());
+    }
+    function autoButtons() {
+        const out = [];
+        autoDocs().forEach(doc => {
+            doc.querySelectorAll('button, a[href], input[type=button], input[type=submit], [role="button"], [class*="btn" i], [class*="button" i]').forEach(el => {
+                if (el.closest(AUTO_UI_SKIP) || !autoVisible(el)) return;
+                const raw = (el.tagName === "INPUT" ? el.value : autoText(el)) || el.getAttribute("aria-label") || el.getAttribute("title") || "";
+                const text = String(raw).replace(/\s+/g, " ").trim().toLowerCase();
+                if (!text || text.length > 40) return;
+                const disabled = !!el.disabled || el.getAttribute("aria-disabled") === "true" || /(^|[\s_-])disabled([\s_-]|$)/i.test(autoClass(el));
+                out.push({ el, text, disabled });
+            });
+        });
+        return out.filter(b => !out.some(o => o !== b && b.el.contains(o.el) && o.text === b.text));
+    }
+    function autoFindButton(kind) {
+        const kws = kind === "confirm" ? autoKw("gvh_kw_confirm", AUTO_KW_CONFIRM) : autoKw("gvh_kw_next", AUTO_KW_NEXT);
+        const cands = autoButtons().filter(b => !b.disabled && !AUTO_FINAL_RE.test(b.text) && !autoInFinalDialog(b.el) && kws.some(k => b.text.includes(k)));
+        cands.sort((a, b) => a.text.length - b.text.length);
+        return cands[0] || null;
+    }
+    function autoFinalVisible() { return autoButtons().find(b => !b.disabled && AUTO_FINAL_RE.test(b.text)) || null; }
+    function autoButtonsHint() {
+        const t = [...new Set(autoButtons().map(b => b.text))].slice(0, 10);
+        return t.length ? "Các nút đang thấy: " + t.join(" | ") + ". Nếu nút có tên khác, hãy nhập chữ đó vào ô trong Setting." : "Không thấy nút nào trên trang.";
+    }
+    async function autoPress(el) {
+        const doc = el.ownerDocument, win = doc.defaultView;
+        try { el.scrollIntoView({ block: "center", inline: "nearest" }); } catch (e) {}
+        await sleep(80);
+        const r = el.getBoundingClientRect();
+        const x = r.left + r.width / 2, y = r.top + r.height / 2;
+        const mk = (type, C, extra) => new C(type, Object.assign({ bubbles: true, cancelable: true, composed: true, view: win, clientX: x, clientY: y, button: 0, buttons: type.endsWith("down") ? 1 : 0 }, extra || {}));
+        const ptr = { pointerId: 1, pointerType: "mouse", isPrimary: true };
+        if (win.PointerEvent) el.dispatchEvent(mk("pointerdown", win.PointerEvent, ptr));
+        el.dispatchEvent(mk("mousedown", win.MouseEvent));
+        if (win.PointerEvent) el.dispatchEvent(mk("pointerup", win.PointerEvent, ptr));
+        el.dispatchEvent(mk("mouseup", win.MouseEvent));
+        el.click();
+        await sleep(150);
+    }
+
+    async function autoWaitFor(fn, timeoutMs, stepMs = 250) {
+        const t0 = Date.now();
+        for (;;) {
+            let v = null; try { v = fn(); } catch (e) {}
+            if (v) return v;
+            if (autoStopFlag || Date.now() - t0 >= timeoutMs) return null;
+            await sleep(stepMs);
+        }
+    }
+
+    function autoSignature() {
+        try {
+            const area = findMainContentArea();
+            const group = autoFindOptionGroup(area);
+            const inputs = autoFindTextInputs(area);
+            const opts = group ? group.els.map(e => autoText(e)).join("|") : "";
+            const q = String(extractPageText(area || document.body) || "").replace(/\d{1,2}\s*:\s*\d{2}(\s*:\s*\d{2})?/g, "").replace(/\s+/g, " ").slice(0, 300);
+            return q + "##" + opts + "##" + inputs.length;
+        } catch (e) { return ""; }
+    }
+
+    async function autoSubmitAndAdvance(onStatus) {
+        const out = { confirmed: false, advanced: false, reason: "" };
+        const doConfirm = autoFlag("gvh_auto_confirm"), doNext = autoFlag("gvh_auto_next");
+        const before = autoSignature();
+        if (doConfirm) {
+            onStatus("✅ Đang tìm nút Xác nhận...");
+            const cb = await autoWaitFor(() => autoFindButton("confirm"), 3000);
+            if (cb) { await autoPress(cb.el); out.confirmed = true; await sleep(700); }
+        }
+        if (autoStopFlag) { out.reason = "stopped"; return out; }
+        if (doNext) {
+            onStatus("➡️ Đang chờ nút Câu tiếp theo...");
+            const nb = await autoWaitFor(() => autoFindButton("next"), out.confirmed ? 6000 : 3000);
+            if (nb) {
+                await autoPress(nb.el);
+                onStatus("⏳ Đang chờ câu mới hiện ra...");
+                const changed = await autoWaitFor(() => autoSignature() !== before, 8000, 500);
+                out.advanced = !!changed;
+                if (!changed) out.reason = "same";
+            } else {
+                out.reason = autoFinalVisible() ? "final" : "none";
+            }
+        }
+        return out;
+    }
+
+    function autoSubmitReport(r) {
+        const l = [];
+        if (r.confirmed) l.push("✅ Đã bấm nút Xác nhận");
+        else if (autoFlag("gvh_auto_confirm")) l.push("⚠️ Không thấy nút Xác nhận để bấm");
+        if (r.advanced) l.push("➡️ Đã sang câu tiếp theo");
+        if (r.reason === "final") l.push("🏁 Đã tới bước Nộp bài / Kết thúc — script KHÔNG tự bấm, hãy tự kiểm tra rồi nộp.");
+        else if (r.reason === "same") l.push("⚠️ Đã bấm Câu tiếp theo nhưng trang chưa đổi sang câu mới.");
+        else if (r.reason === "none") l.push("⚠️ Không thấy nút Câu tiếp theo. " + autoButtonsHint());
+        else if (autoFlag("gvh_auto_confirm") && !r.confirmed && !r.advanced) l.push(autoButtonsHint());
+        return l.join("\n");
+    }
+
+    $("gvh-auto").onclick = async (ev) => {
+        if (!(await confirmVipAccess())) {
+            addMessage("🔒 Nút 🎯 Tự chọn chỉ dành cho Key VIP và Admin. Hãy liên hệ admin để nâng cấp Key.", "error");
+            return;
+        }
+        if (autoBusy || ocrBusy) { alert("Đang xử lý, vui lòng đợi..."); return; }
+        if (!API_KEY) { addMessage("❌ Vui lòng nhập API Key trong phần tab '🔑 API Key'.", "error"); return; }
+        autoBusy = true; ocrBusy = true;
+        const autoBtn = $("gvh-auto"), st = $("gvh-status");
+        autoBtn.disabled = true;
+        autoStopFlag = false;
+        const onStatus = (t) => { try { st.textContent = t; } catch (e) {} };
+        const onRetry = (n, max) => onStatus(`⏳ Kết nối chậm, đang thử lại (${n}/${max})...`);
+        const dry = !!(ev && ev.altKey) || store.get("gvh_auto_click", "1") === "0";
+        try {
+            const r = await autoSolveOnce(ev, dry, false, onStatus, onRetry);
+            const willSubmit = !dry && (autoFlag("gvh_auto_confirm") || autoFlag("gvh_auto_next"));
+            addMessage("🎯 " + (dry ? "Gợi ý đáp án (chế độ chỉ đánh dấu):" : "Tự chọn đáp án:") + "\n• " + r.report.join("\n• ") + r.note +
+                (willSubmit ? "" : "\n(Hãy kiểm tra lại rồi tự bấm Nộp bài / Câu tiếp.)"), "ai");
+            if (dry) onStatus("✓ Đã đánh dấu đáp án — bạn tự bấm chọn");
+            else if (willSubmit) {
+                const sres = await autoSubmitAndAdvance(onStatus);
+                const rep = autoSubmitReport(sres);
+                if (rep) addMessage(rep, "ai");
+                onStatus(sres.advanced ? "✓ Đã chọn, xác nhận và sang câu mới" : sres.confirmed ? "✓ Đã chọn và xác nhận" : "✓ Đã chọn xong — hãy kiểm tra rồi nộp");
+            } else onStatus("✓ Đã chọn xong — hãy kiểm tra rồi nộp");
+        } catch (err) {
+            console.error("[gvh] tự chọn đáp án lỗi:", err);
+            addMessage("❌ Tự chọn đáp án thất bại: " + (err && err.message ? err.message : "không rõ"), "error");
+            onStatus("❌ Tự chọn thất bại");
+        } finally {
+            autoBusy = false; ocrBusy = false;
+            autoBtn.disabled = false;
+        }
+    };
+
+    let autoAllRunning = false;
+    $("gvh-auto-all").onclick = async (ev) => {
+        const allBtn = $("gvh-auto-all"), st = $("gvh-status");
+        const onStatus = (t) => { try { st.textContent = t; } catch (e) {} };
+        if (autoAllRunning) { autoStopFlag = true; onStatus("⏹ Sẽ dừng sau khi xong thao tác hiện tại..."); return; }
+        if (!(await confirmVipAccess())) {
+            addMessage("🔒 Nút 🚀 Tự làm tất cả chỉ dành cho Key VIP và Admin. Hãy liên hệ admin để nâng cấp Key.", "error");
+            return;
+        }
+        if (autoBusy || ocrBusy) { alert("Đang xử lý, vui lòng đợi..."); return; }
+        if (!API_KEY) { addMessage("❌ Vui lòng nhập API Key trong phần tab '🔑 API Key'.", "error"); return; }
+        if (store.get("gvh_auto_click", "1") === "0") { addMessage("⚠️ Hãy bật 'Tự bấm chọn đáp án' trong tab Setting trước khi dùng 🚀 Tự làm tất cả.", "error"); return; }
+        if (!autoFlag("gvh_auto_confirm") || !autoFlag("gvh_auto_next")) { addMessage("⚠️ 🚀 cần bật cả 'tự bấm Xác nhận' và 'tự bấm Câu tiếp theo' trong tab Setting.", "error"); return; }
+        const max = Math.max(1, Math.min(200, parseInt(store.get("gvh_auto_max", "30"), 10) || 30));
+        autoAllRunning = true; autoStopFlag = false; autoBusy = true; ocrBusy = true;
+        const oldLabel = allBtn.textContent;
+        allBtn.textContent = "⏹ Dừng";
+        $("gvh-auto").disabled = true;
+        const onRetry = (n, m) => onStatus(`⏳ Kết nối chậm, đang thử lại (${n}/${m})...`);
+        let done = 0, lastSig = null, why = "";
+        try {
+            while (done < max && !autoStopFlag) {
+                if (done > 0 && done % 5 === 0 && !(await confirmVipAccess())) { why = "Key không còn quyền VIP."; break; }
+                const sig = autoSignature();
+                if (lastSig !== null && sig === lastSig) { why = "Trang không chuyển sang câu mới."; break; }
+                lastSig = sig;
+                onStatus(`🚀 Câu ${done + 1}/${max}: đang giải...`);
+                const r = await autoSolveOnce(ev, false, true, onStatus, onRetry);
+                if (autoStopFlag) { why = "Bạn đã bấm dừng."; done++; addMessage(`🚀 Câu ${done}: ` + r.report.join(" • ") + " (đã dừng trước khi xác nhận)", "ai"); break; }
+                const sres = await autoSubmitAndAdvance(onStatus);
+                done++;
+                addMessage(`🚀 Câu ${done}: ` + r.report.join(" • ") + r.note + (sres.confirmed ? " ✅" : ""), "ai");
+                if (!sres.advanced) {
+                    why = sres.reason === "final" ? "Đã tới bước Nộp bài / Kết thúc — hãy tự kiểm tra rồi nộp."
+                        : sres.reason === "stopped" ? "Bạn đã bấm dừng."
+                        : autoSubmitReport(sres).replace(/\n/g, " ");
+                    break;
+                }
+                await sleep(1000);
+            }
+            if (!why) why = done >= max ? `Đã đạt giới hạn ${max} câu cho mỗi lần chạy.` : "Bạn đã bấm dừng.";
+        } catch (err) {
+            console.error("[gvh] tự làm tất cả lỗi:", err);
+            why = "Lỗi: " + (err && err.message ? err.message : "không rõ");
+        } finally {
+            autoAllRunning = false; autoStopFlag = false; autoBusy = false; ocrBusy = false;
+            allBtn.textContent = oldLabel;
+            $("gvh-auto").disabled = false;
+        }
+        addMessage(`🚀 Dừng sau ${done} câu. ${why}\n(Hãy tự kiểm tra lại các câu đã làm.)`, "ai");
+        onStatus(`🚀 Đã làm ${done} câu — dừng`);
+    };
+
+    // Công tắc: suy nghĩ kỹ
+    (() => {
+        const tg = $("gvh-think-toggle");
+        if (!tg) return;
+        tg.checked = THINK_MODE;
+        tg.onchange = () => { THINK_MODE = tg.checked; store.set("gvh_think", tg.checked ? "1" : "0"); };
+    })();
+
+    // Công tắc & ô nhập: xác nhận / câu tiếp / chữ trên nút / số câu tối đa
+    (() => {
+        const bind = (id, key) => { const tg = $(id); if (!tg) return; tg.checked = store.get(key, "1") !== "0"; tg.onchange = () => store.set(key, tg.checked ? "1" : "0"); };
+        bind("gvh-auto-confirm-toggle", "gvh_auto_confirm");
+        bind("gvh-auto-next-toggle", "gvh_auto_next");
+        const txt = (id, key) => { const el = $(id); if (!el) return; el.value = store.get(key, ""); el.onchange = () => store.set(key, el.value.trim()); };
+        txt("gvh-kw-confirm", "gvh_kw_confirm");
+        txt("gvh-kw-next", "gvh_kw_next");
+        txt("gvh-auto-max", "gvh_auto_max");
+    })();
+
+    // Công tắc: tự bấm hay chỉ đánh dấu
+    (() => {
+        const tg = $("gvh-auto-click-toggle");
+        if (!tg) return;
+        tg.checked = store.get("gvh_auto_click", "1") !== "0";
+        tg.onchange = () => store.set("gvh_auto_click", tg.checked ? "1" : "0");
+    })();
+
+    applyVipUI();
     renderUpdateUI();
     setTimeout(maybeAutoCheck, 2500);
     setInterval(maybeAutoCheck, 5 * 60 * 1000);
