@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name        Toolkit VioEdu Violympic by Từ Hưng 8A2 pro vip (v13.1 Full + Tự làm tất cả + Tự xác nhận + Suy nghĩ kỹ + Key VIP + Tự chọn đáp án (VIP) + Cập nhật từ xa + Quét đề OCR ảnh + Chụp không trắng + Kết nối ổn định)
+// @name        toolkit cheat engine
 // @namespace   local.gemini.vio.redesigned.ultra
-// @version     13.3
+// @version     13.6
 // @description big update
 // @match       https://vio.edu.vn/*
 // @match       https://www.vio.edu.vn/*
@@ -33,7 +33,7 @@
     const MASTER_HASH = "112da6872bacd59423b535f3a1e55c7530330cfdcdb16745ed6a7a5b12c95cf4";
 
     // ===== PHIÊN BẢN & CẬP NHẬT TỪ XA =====
-    const FALLBACK_VERSION = "13.3";
+    const FALLBACK_VERSION = "13.6";
     const CURRENT_VERSION = (typeof GM_info !== "undefined" && GM_info.script && GM_info.script.version) || FALLBACK_VERSION;
     // Link tải bản mới (đặt cố định trong script, KHÔNG lấy từ Firebase để tránh bị kẻ xấu đổi link).
     const UPDATE_URL = "https://github.com/zzbinzee06-dev/hack-vioedu/raw/refs/heads/main/hack.user.js";
@@ -579,7 +579,7 @@
         <div id="tab-chat" class="gvh-tab-content active">
             <div id="gvh-messages">
                 <div class="gvh-msg gvh-ai">
-⚡ THÔNG TIN PHIÊN BẢN (v13.3) ⚡<br><br>• <b>Nâng cấp animation:</b> panel mở nảy mượt, chuyển tab trượt + các khối hiện lần lượt, tin nhắn trượt từ hai bên, bong bóng đang xử lý có vòng quay + vệt sáng, nút có vệt sáng quét và gợn sóng khi bấm, thanh sáng chạy dưới header, nút nổi lơ lửng, hộp mở khóa rung khi nhập sai, ghi chú trượt đi khi xóa. Tab 🎨 Giao Diện có mục <b>🎬 Hiệu ứng chuyển động</b> để tắt bớt cho máy yếu (tự tắt theo cài đặt "giảm chuyển động" của hệ điều hành).<br>• <b>Sửa Quét đề / Chụp bài / OCR:</b> không còn làm mất số đứng riêng và công thức KaTeX bị lặp chữ; tự OCR khi đề có ảnh/hình; OCR không dùng chế độ suy nghĩ (nhanh hơn) và tự đổi model khi quá tải; lỗi OCR không làm mất phần chữ đã quét; chụp toàn trang hết bị trắng với trang nền tối; chụp tab tự ẩn panel và không còn bị ảnh đen.<br>
+⚡ THÔNG TIN PHIÊN BẢN (v13.6) ⚡<br><br>• <b>🔍 Quét đề chỉ quét đúng khung câu hỏi</b> (không quét tab, menu, tên tài khoản...): đề + các đáp án A, B, C, D. OCR cũng chỉ chụp khung câu hỏi.<br>• Sửa lỗi 🎯/🚀 nhận nhầm thanh menu (Vào thi, Thành tích...) thành ô đáp án.<br>• <b>Chụp toàn trang nhưng tự cắt đúng vùng đề:</b> sau khi chụp cả trang, script đo vị trí chữ/ảnh/ô nhập của đề rồi cắt bỏ khoảng trắng thừa, header và footer, nên đề không bị thu nhỏ khi trang rất dài.<br>• <b>Không cần bài nằm trọn trong màn hình nữa:</b> 📸 Chụp bài, 🔍 Quét đề (OCR), 🎯 Tự chọn và 🚀 Tự làm tất cả đều chụp/quét <b>toàn trang</b> (kể cả phần phải cuộn, khung cuộn bên trong) và tìm đáp án cả khi chúng nằm ngoài khung nhìn. Alt + bấm 📸: chỉ chụp vùng đề; Shift + bấm 📸: chụp thẳng tab (chỉ lấy phần đang hiển thị).<br>• <b>Nâng cấp animation:</b> panel mở nảy mượt, chuyển tab trượt + các khối hiện lần lượt, tin nhắn trượt từ hai bên, bong bóng đang xử lý có vòng quay + vệt sáng, nút có vệt sáng quét và gợn sóng khi bấm, thanh sáng chạy dưới header, nút nổi lơ lửng, hộp mở khóa rung khi nhập sai, ghi chú trượt đi khi xóa. Tab 🎨 Giao Diện có mục <b>🎬 Hiệu ứng chuyển động</b> để tắt bớt cho máy yếu (tự tắt theo cài đặt "giảm chuyển động" của hệ điều hành).<br>• <b>Sửa Quét đề / Chụp bài / OCR:</b> không còn làm mất số đứng riêng và công thức KaTeX bị lặp chữ; tự OCR khi đề có ảnh/hình; OCR không dùng chế độ suy nghĩ (nhanh hơn) và tự đổi model khi quá tải; lỗi OCR không làm mất phần chữ đã quét; chụp toàn trang hết bị trắng với trang nền tối; chụp tab tự ẩn panel và không còn bị ảnh đen.<br>
 • Sửa giao diện: các nút chức năng (Giải bài, Quét đề, Chụp bài, Tự chọn, Tự làm tất cả, Web...) và thanh tab <b>không còn bị cắt chữ</b>, tự xuống dòng khi hết chỗ.<br>
 • <b>🎯 Tự chọn</b> giờ có thể tự bấm nút <b>Xác nhận</b> rồi sang <b>câu tiếp theo</b>. Thêm nút <b>🚀 Tự làm tất cả</b> (VIP/Admin): tự giải – xác nhận – chuyển câu liên tục, bấm lần nữa để dừng. Script <b>không bao giờ tự bấm Nộp bài / Kết thúc</b>. Chỉnh chữ trên nút ở Setting nếu trang dùng tên nút khác.<br>
 • Thêm <b>🧠 Chế độ suy nghĩ kỹ</b> (tab API Key): AI suy luận sâu, giải từng bước và <b>tự kiểm tra lại</b> đáp án trước khi trả lời. Prompt giải bài được viết lại để bắt lỗi bẫy đề, đơn vị, làm tròn.<br>
@@ -587,7 +587,7 @@
 • Admin: tạo Key thường/VIP, bật/tắt VIP cho Key đã có, và <b>gia hạn</b> Key ngay trong danh sách.<br>
 • Thêm <b>kiểm tra cập nhật từ xa</b>: tự báo khi có bản mới, xem phiên bản đang dùng ở Setting.<br>
 • Thêm nút <b>🔍 Quét đề</b> để bóc tách chữ trực tiếp từ VioEdu, khắc phục triệt để lỗi ảnh chụp trắng.<br>
-• Ctrl + nút chụp bài để chụp toàn trang.<br>
+• Nút chụp bài mặc định chụp TOÀN TRANG (Alt + bấm: chỉ vùng đề).<br>
 • Mỗi Key có <b>giới hạn số thiết bị</b> riêng (Setting → xem thiết bị, nút <b>📵 Đăng xuất tất cả thiết bị khác</b>).
                 </div>
             </div>
@@ -601,7 +601,7 @@
                 <div id="gvh-actions">
                     <button id="gvh-ask">🤖 Giải bài</button>
                     <button id="gvh-ocr" class="gvh-secondary" style="background: rgba(56, 189, 248, 0.2); color: #38bdf8; font-weight:700;" title="Quét chữ + OCR ảnh trong đề (Shift+bấm: ép OCR, Alt+bấm: chỉ quét chữ)">🔍 Quét đề</button>
-                    <button id="gvh-capture" class="gvh-secondary" style="background: rgba(16, 185, 129, 0.2); color: #34d399; font-weight:700;" title="Chụp vùng đề, tự sửa ảnh trắng / chữ trắng (Ctrl+bấm: chụp toàn trang, Shift+bấm: chụp thẳng tab)">📸 Chụp bài</button>
+                    <button id="gvh-capture" class="gvh-secondary" style="background: rgba(16, 185, 129, 0.2); color: #34d399; font-weight:700;" title="Chụp TOÀN TRANG (cả phần phải cuộn mới thấy), tự sửa ảnh trắng / chữ trắng (Alt+bấm: chỉ chụp vùng đề, Shift+bấm: chụp thẳng tab — chỉ lấy phần đang hiển thị)">📸 Chụp bài</button>
                     <button id="gvh-auto" class="gvh-secondary" style="display:none; background: rgba(245, 158, 11, 0.2); color: #fbbf24; font-weight:700;" title="⭐ Chỉ Key VIP / Admin — Giải rồi tự chọn đáp án trên trang (Alt+bấm: chỉ đánh dấu, Shift+bấm: kèm ảnh chụp đề)">🎯 Tự chọn</button>
                     <button id="gvh-auto-all" class="gvh-secondary" style="display:none; background: rgba(168, 85, 247, 0.2); color: #c084fc; font-weight:700;" title="⭐ Chỉ Key VIP / Admin — Tự giải, xác nhận và chuyển câu liên tục (bấm lần nữa để dừng). Không tự bấm Nộp bài / Kết thúc.">🚀 Tự làm tất cả</button>
                     <button id="gvh-search" class="gvh-secondary">🔎 Web</button>
@@ -2191,6 +2191,103 @@
         throw lastErr || new Error("Không chụp được vùng đề");
     }
 
+    // ===== KHUNG CÂU HỎI: chỉ quét đúng phần đề, không quét cả trang =====
+    // Nhận diện khung câu hỏi (thẻ chứa số thứ tự "6/10", đề, nút Xác nhận và các ô đáp án) theo thứ tự ưu tiên:
+    // 1) số thứ tự câu "n/m"  2) dòng "Hãy chọn ... đáp án"  3) nút Xác nhận / Kiểm tra.
+    const QPROG_RE = /^\s*(\d{1,3})\s*\/\s*(\d{1,3})\s*$/;
+    const QCTRL_RE = /^(xác nhận|kiểm tra|trả lời|câu tiếp theo|tiếp theo|tiếp tục|nộp bài|hoàn thành|kết thúc|tải lại câu hỏi|bỏ qua|làm lại)$/i;
+
+    function qVisible(el) {
+        if (!el || !el.getBoundingClientRect) return false;
+        const r = el.getBoundingClientRect();
+        if (r.width < 6 || r.height < 6) return false;
+        const cs = getComputedStyle(el);
+        return cs.display !== "none" && cs.visibility !== "hidden" && parseFloat(cs.opacity) > 0.05;
+    }
+
+    // Số thứ tự câu dạng "6/10" (loại trừ phân số nằm trong công thức, menu và giao diện script)
+    function findQuestionProgress() {
+        const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        let t;
+        while ((t = w.nextNode())) {
+            const v = t.nodeValue || "";
+            const m = v.length <= 30 ? /^\s*(\d{1,3})\s*\/\s*(\d{1,3})(?![\d\/])([^A-Za-zÀ-ỹ]*)$/.exec(v) : null;
+            if (!m) continue;
+            const el = t.parentElement;
+            if (!el || el.closest("#gvh-panel, #gvh-button, #gvh-lock-screen, nav, header, footer, aside, .katex, mjx-container, .MathJax, math") || !qVisible(el)) continue;
+            const cur = +m[1], tot = +m[2];
+            if (tot >= 2 && cur >= 1 && cur <= tot) return { el, cur, tot, text: cur + "/" + tot };
+        }
+        return null;
+    }
+
+    // Đi từ 1 phần tử lên tới thẻ bọc đủ lớn (khung câu hỏi), không lấy cả trang
+    function qClimbToCard(el) {
+        const vw = window.innerWidth, vh = window.innerHeight;
+        for (let a = el && el.parentElement; a && a !== document.body && a !== document.documentElement; a = a.parentElement) {
+            const r = a.getBoundingClientRect();
+            if (r.width >= 400 && r.height >= 220) {
+                if (r.width > vw * 0.97 && r.height > vh * 1.6) return null; // quá to = cả trang
+                return a;
+            }
+        }
+        return null;
+    }
+
+    function findQuestionCard() {
+        try {
+            const prog = findQuestionProgress();
+            if (prog) { const c = qClimbToCard(prog.el); if (c) return c; }
+            // Dòng "Hãy chọn ... đáp án"
+            const re = /ch[ọo]n[^.]{0,25}đ[áa]p\s*[áa]n/i;
+            let anchor = null;
+            document.querySelectorAll("p, i, em, span, div, small, label").forEach(el => {
+                if (el.closest("#gvh-panel, #gvh-button, #gvh-lock-screen")) return;
+                const tx = (el.textContent || "").replace(/\s+/g, " ").trim();
+                if (tx.length > 100 || !re.test(tx) || !qVisible(el)) return;
+                if ([...el.children].some(c => re.test((c.textContent || "").replace(/\s+/g, " ")))) return;
+                anchor = el;
+            });
+            if (anchor) { const c = qClimbToCard(anchor); if (c) return c; }
+            // Nút Xác nhận
+            let cb = null;
+            document.querySelectorAll("button, [role='button'], div, span").forEach(el => {
+                if (el.closest("#gvh-panel, #gvh-button, #gvh-lock-screen")) return;
+                if (/^(xác nhận|kiểm tra)$/i.test((el.textContent || "").trim()) && el.children.length <= 1 && qVisible(el)) cb = el;
+            });
+            if (cb) { const c = qClimbToCard(cb); if (c) return c; }
+        } catch (e) { console.warn("[gvh] findQuestionCard:", e); }
+        return null;
+    }
+
+    // Hàng thống kê quanh số thứ tự (6/10 ✓6 ✗0) — không phải nội dung đề
+    function qStatRow(card, prog) {
+        if (!prog) return null;
+        let row = prog.el;
+        for (let a = prog.el.parentElement; a && a !== card; a = a.parentElement) {
+            if (a.getBoundingClientRect().height < 70) row = a; else break;
+        }
+        return row;
+    }
+
+    // Quét câu hỏi trong khung: đề + các đáp án đánh số A, B, C, D (nếu nhận ra được nhóm đáp án)
+    function scanQuestionText(card) {
+        const prog = findQuestionProgress();
+        const statRow = qStatRow(card, prog);
+        let group = null;
+        try { group = autoFindOptionGroup(card); } catch (e) {}
+        const optEls = group ? group.els : [];
+        const skipEl = el => (statRow && statRow.contains(el)) || optEls.some(o => o.contains(el));
+        const skipText = s => QCTRL_RE.test(s);
+        const stem = extractPageText(card, { exclude: skipEl, skipText });
+        let text = stem;
+        if (optEls.length) {
+            const opts = optEls.map((o, i) => String.fromCharCode(65 + i) + ". " + (extractPageText(o, { skipText }) || "(đáp án dạng hình ảnh)"));
+            text = stem + "\n\n" + opts.join("\n");
+        }
+        return { text, stem, optionCount: optEls.length, prog };
+    }
+
     function findMainContentArea() {
         const selectors = [
             "main", "[role='main']",
@@ -2252,15 +2349,16 @@
         throw lastErr || new Error("Không chụp được toàn trang");
     }
 
-    function extractPageText(node) {
+    function extractPageText(node, opts = {}) {
         if (!node) return "";
-        const MATH_SEL = ".katex, mjx-container, .MathJax, .MathJax_Display, math";
+        const MATH_SEL = ".katex, mjx-container, .MathJax, .MathJax_Display, .mjx-chtml, .MathJax_CHTML, .MathJax_SVG, .MathJax_MathML, math";
         const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT, {
             acceptNode: n => {
                 if (!n.nodeValue || !n.nodeValue.trim()) return NodeFilter.FILTER_REJECT;
                 const p = n.parentElement;
                 if (!p) return NodeFilter.FILTER_REJECT;
                 if (p.closest("#gvh-panel, #gvh-button, #gvh-lock-screen, .gvh-msg, nav, header, footer, aside, .menu, .sidebar")) return NodeFilter.FILTER_REJECT;
+                if (opts.exclude && opts.exclude(p)) return NodeFilter.FILTER_REJECT;
                 const cs = getComputedStyle(p);
                 if (cs.display === "none" || cs.visibility === "hidden" || parseFloat(cs.opacity) < 0.05) return NodeFilter.FILTER_REJECT;
                 const tag = p.tagName;
@@ -2273,19 +2371,21 @@
         while ((t = walker.nextNode())) {
             const p = t.parentElement;
             // Công thức KaTeX/MathJax có nhiều lớp chữ trùng nhau -> chỉ lấy 1 lần, ưu tiên mã TeX gốc
-            const m = p && p.closest(MATH_SEL);
+            let m = p && p.closest(MATH_SEL);
+            while (m && m.parentElement) { const outer = m.parentElement.closest(MATH_SEL); if (!outer) break; m = outer; } // lấy thẻ công thức ngoài cùng (tránh tính trùng chữ hiển thị + chữ ẩn)
             if (m) {
                 if (seenMath.has(m)) continue;
                 seenMath.add(m);
                 const a = m.querySelector('annotation[encoding="application/x-tex"]');
                 let tex = a ? a.textContent : "";
-                if (!tex) { const h = m.querySelector(".katex-html, mjx-assistive-mml"); tex = (h || m).textContent; }
+                if (!tex) { const h = m.querySelector(".katex-html, mjx-assistive-mml, .MJX_Assistive_MathML"); tex = (h || m).textContent; }
                 tex = (tex || "").replace(/\s+/g, " ").trim();
                 if (tex) parts.push(tex);
                 continue;
             }
             const s = t.nodeValue.trim();
             if (!s) continue;
+            if (opts.skipText && opts.skipText(s)) continue;                  // chữ trên nút điều khiển (Xác nhận, Câu tiếp theo...)
             if (/^\d{1,2}\s*:\s*\d{2}(\s*:\s*\d{2})?$/.test(s)) continue;   // đồng hồ
             if (/^[\s:.\-–—|/\\]+$/.test(s)) continue;                       // chỉ toàn dấu
             parts.push(s);                                                    // giữ cả số đứng riêng (vd: 5, 12, 3.5)
@@ -2355,6 +2455,101 @@
         $("gvh-image-preview").style.display = "block";
     }
 
+    // Trong bản sao trang dùng để chụp: mở rộng mọi khung cuộn để chụp được cả phần phải cuộn mới thấy
+    function expandScrollables(d) {
+        const win = d.defaultView;
+        if (!win) return;
+        [d.documentElement, d.body].forEach(el => {
+            if (!el) return;
+            el.style.setProperty("height", "auto", "important");
+            el.style.setProperty("max-height", "none", "important");
+            el.style.setProperty("overflow", "visible", "important");
+        });
+        const els = d.querySelectorAll("body *");
+        for (let i = 0; i < els.length && i < 4000; i++) {
+            const el = els[i], cs = win.getComputedStyle(el);
+            if (/(auto|scroll)/.test(cs.overflowY) && el.scrollHeight > el.clientHeight + 4) {
+                el.style.setProperty("overflow", "visible", "important");
+                el.style.setProperty("height", "auto", "important");
+                el.style.setProperty("max-height", "none", "important");
+            }
+        }
+    }
+
+    // Vùng chứa NỘI DUNG THẬT của đề (chữ, ảnh, ô nhập) theo toạ độ trang — bỏ header/footer/menu và khoảng trắng thừa
+    function contentBounds(root) {
+        const base = root || document.body;
+        const SKIP = "#gvh-panel, #gvh-button, #gvh-lock-screen, .gvh-msg, nav, header, footer, aside, .menu, .sidebar, [class*='footer' i], [id*='footer' i], [class*='navbar' i]";
+        const sx = window.scrollX || 0, sy = window.scrollY || 0;
+        let L = Infinity, T = Infinity, R = -Infinity, B = -Infinity, n = 0;
+        const add = r => {
+            if (!r || r.width < 1 || r.height < 1) return;
+            L = Math.min(L, r.left + sx); T = Math.min(T, r.top + sy);
+            R = Math.max(R, r.right + sx); B = Math.max(B, r.bottom + sy); n++;
+        };
+        const walker = document.createTreeWalker(base, NodeFilter.SHOW_TEXT, {
+            acceptNode: x => {
+                if (!x.nodeValue || !x.nodeValue.trim()) return NodeFilter.FILTER_REJECT;
+                const p = x.parentElement;
+                if (!p || p.closest(SKIP)) return NodeFilter.FILTER_REJECT;
+                const cs = getComputedStyle(p);
+                if (cs.display === "none" || cs.visibility === "hidden" || parseFloat(cs.opacity) < 0.05) return NodeFilter.FILTER_REJECT;
+                if (["SCRIPT", "STYLE", "NOSCRIPT"].includes(p.tagName)) return NodeFilter.FILTER_REJECT;
+                return NodeFilter.FILTER_ACCEPT;
+            }
+        });
+        let t, guard = 0;
+        const rg = document.createRange();
+        while ((t = walker.nextNode()) && guard++ < 4000) {
+            try { rg.selectNodeContents(t); add(rg.getBoundingClientRect()); } catch (e) {}
+        }
+        base.querySelectorAll("img, canvas, svg, input, textarea").forEach(el => {
+            if (el.closest(SKIP)) return;
+            if (el.tagName === "IMG" && IMG_SKIP.test(el.currentSrc || el.src || "")) return;
+            const r = el.getBoundingClientRect();
+            const minW = el.tagName === "SVG" || el.tagName === "svg" ? 40 : 24;
+            if (r.width < minW || r.height < 16) return;
+            if (/^(hidden|checkbox|radio)$/i.test(el.type || "")) return;
+            add(r);
+        });
+        return n ? { L, T, R, B } : null;
+    }
+
+    // Cắt ảnh toàn trang về đúng vùng nội dung (chữ giữ nguyên độ nét, không bị thu nhỏ vì khoảng trắng/footer)
+    function cropToContent(canvas) {
+        try {
+            const meta = canvas._gvh;
+            if (!meta || !meta.scale) return canvas;
+            const b = contentBounds(findMainContentArea() || document.body) || contentBounds(document.body);
+            if (!b) return canvas;
+            const pad = 28, k = meta.scale;
+            const x = Math.max(0, Math.floor((b.L - pad) * k)), y = Math.max(0, Math.floor((b.T - pad) * k));
+            const w = Math.min(canvas.width - x, Math.ceil((b.R - b.L + pad * 2) * k));
+            const h = Math.min(canvas.height - y, Math.ceil((b.B - b.T + pad * 2) * k));
+            if (w < 80 * k || h < 60 * k) return canvas;                       // vùng quá nhỏ -> có thể đo sai, giữ nguyên
+            if (w * h > canvas.width * canvas.height * 0.92) return canvas;    // gần bằng cả trang -> khỏi cắt
+            const c = document.createElement("canvas");
+            c.width = w; c.height = h;
+            c.getContext("2d").drawImage(canvas, x, y, w, h, 0, 0, w, h);
+            if (canvasLooksBlank(c) && !canvasLooksBlank(canvas)) return canvas;
+            return c;
+        } catch (e) { return canvas; }
+    }
+
+    // Chụp TOÀN BỘ trang (cả phần chưa cuộn tới). Riêng iframe khác nguồn thì buộc phải chụp tab (chỉ lấy phần đang hiển thị).
+    async function captureWholePage(onStatus) {
+        if (needsScreenCapture(document.body)) {
+            if (onStatus) onStatus("🖼️ Đề nằm trong iframe khác nguồn — chụp tab (chỉ lấy được phần đang hiển thị)...");
+            return { canvas: await captureScreenNative(), method: "native" };
+        }
+        try {
+            return { canvas: cropToContent(await captureFullPageSimple(onStatus)), method: "fullpage" };
+        } catch (e) {
+            if (onStatus) onStatus("🔁 Chụp toàn trang lỗi — thử chụp vùng đề...");
+            return await captureElementSmart(findMainContentArea() || document.body, onStatus, false);
+        }
+    }
+
     async function captureFullPageSimple(onStatus) {
         if (typeof html2canvas === "undefined") throw new Error("html2canvas chưa tải");
 
@@ -2395,9 +2590,9 @@
                     scale, scrollX: 0, scrollY: 0,
                     windowWidth: W, windowHeight: H, width: W, height: H, x: 0, y: 0,
                     ignoreElements: el => ["gvh-panel", "gvh-button", "gvh-lock-screen"].includes(el.id),
-                    onclone: d => { try { fixClonedDoc(d, at.bg); } catch (e) {} }
+                    onclone: d => { try { fixClonedDoc(d, at.bg); } catch (e) {} try { expandScrollables(d); } catch (e) {} }
                 });
-                if (!canvasLooksBlank(canvas)) return canvas;
+                if (!canvasLooksBlank(canvas)) { canvas._gvh = { scale }; return canvas; }
                 lastErr = new Error("Ảnh toàn trang bị trắng");
             } catch (e) {
                 lastErr = e;
@@ -2445,8 +2640,9 @@
     $("gvh-capture").onclick = async (e) => {
         if (ocrBusy) { alert("Đang xử lý, đợi chút..."); return; }
         ocrBusy = true;
-        const fullPage = e.ctrlKey || e.metaKey;
         const nativeCapture = e.shiftKey;
+        const regionOnly = e.altKey && !nativeCapture;
+        const fullPage = !regionOnly && !nativeCapture;
         const st = $("gvh-status");
         const onStatus = t => { try { st.textContent = t; } catch (err) {} };
         try {
@@ -2461,16 +2657,17 @@
                 canvas = await captureScreenNative();
                 label = "Chụp tab";
             } else if (fullPage) {
-                canvas = await captureFullPageSimple(onStatus);
-                label = "Toàn trang";
+                const r = await captureWholePage(onStatus);
+                canvas = r.canvas;
+                label = r.method === "native" ? "Chụp tab" : "Toàn trang";
             } else {
-                const target = findMainContentArea() || document.body;
+                const target = findQuestionCard() || findMainContentArea() || document.body;
                 const r = await captureElementSmart(target, onStatus, false);
                 canvas = r.canvas;
                 label = r.method === "native" ? "Chụp tab" : "Vùng đề";
             }
 
-            const img = canvasToImage(canvas, fullPage || nativeCapture ? 2200 : 1800);
+            const img = canvasToImage(canvas, fullPage ? 3200 : nativeCapture ? 2200 : 1800);
             clearPastedImage();
             attachCapturedImage(img, label, canvas.width, canvas.height);
             const blank = canvasLooksBlank(canvas);
@@ -2494,17 +2691,27 @@
         try {
             onStatus("🔍 Đang quét đề...");
 
-            const target = findMainContentArea() || document.body;
-            const pageText = extractPageText(target);
+            // Chỉ quét đúng khung câu hỏi (không quét tab, menu, tên tài khoản...). Không nhận ra khung thì mới quét vùng chính của trang.
+            const card = findQuestionCard();
+            const target = card || findMainContentArea() || document.body;
+            let pageText, scanInfo = "";
+            if (card) {
+                const q = scanQuestionText(card);
+                pageText = q.text;
+                scanInfo = (q.prog ? `câu ${q.prog.text}, ` : "") + (q.optionCount ? `${q.optionCount} đáp án, ` : "");
+            } else {
+                pageText = extractPageText(target);
+                if (target !== document.body && pageText.length < 50) pageText = extractPageText(document.body);
+            }
 
             let combined = pageText || "";
-            if (pageText.length >= 20) {
+            if (pageText.length >= 12) {
                 $("gvh-question").value = pageText;
-                onStatus(`📄 Đã quét được ${pageText.length} ký tự chữ`);
+                onStatus(`📄 Đã quét ${card ? "khung câu hỏi" : "vùng chính của trang"} (${scanInfo}${pageText.length} ký tự)`);
             }
 
             const hasImgs = pageHasContentImages(target);
-            const shouldOCR = !textOnly && (forceOCR || !pageText || pageText.length < 50 || hasImgs);
+            const shouldOCR = !textOnly && (forceOCR || !pageText || pageText.length < (card ? 12 : 50) || hasImgs);
             let ocrNote = "";
 
             if (shouldOCR && !API_KEY) {
@@ -2512,8 +2719,8 @@
             } else if (shouldOCR) {
                 try {
                     onStatus("🖼️ Đang chụp vùng đề + OCR bằng Gemini Vision...");
-                    const result = await captureElementSmart(target, onStatus, false);
-                    const img = canvasToImage(result.canvas, 1800);
+                    const result = card ? await captureElementSmart(card, onStatus, false) : await captureWholePage(onStatus);
+                    const img = canvasToImage(result.canvas, card ? 2200 : 2800);
                     onStatus("✨ Gemini đang đọc chữ trong ảnh...");
                     const ocrText = await ocrImage(img, onStatus);
                     if (ocrText) {
@@ -2530,9 +2737,9 @@
 
             if (ocrNote) addMessage(ocrNote, "error");
             if (!combined) {
-                onStatus("⚠️ Không tìm thấy nội dung — thử Shift+bấm 🔍 hoặc Ctrl/Shift+bấm 📸 Chụp bài");
+                onStatus("⚠️ Không tìm thấy nội dung — thử Shift+bấm 🔍 hoặc Shift+bấm 📸 Chụp bài");
             } else {
-                onStatus("✓ Đã quét xong — Bấm 🤖 Giải bài");
+                onStatus(card ? "✓ Đã quét xong khung câu hỏi — Bấm 🤖 Giải bài" : "✓ Đã quét xong — Bấm 🤖 Giải bài");
             }
         } catch (err) {
             addMessage("❌ Lỗi quét đề: " + err.message, "error");
@@ -2839,23 +3046,40 @@
         return best || (autoVisible(inp) ? inp : null);
     }
 
-    function autoGeoCandidates(doc) {
+    // Thanh menu / liên kết điều hướng / thanh cố định trên đầu trang: KHÔNG BAO GIỜ là ô đáp án
+    const AUTO_NAVWORD_RE = /^(vào thi|thành tích|tin tức|thể lệ|đổi quà|trang chủ|thông báo|đăng xuất|đăng nhập|đăng ký|tài khoản|giới thiệu|liên hệ|hỗ trợ|cài đặt)\b/i;
+    function autoInNav(el) {
+        const doc = el.ownerDocument, win = doc.defaultView;
+        for (let a = el, d = 0; a && a.nodeType === 1 && a !== doc.body && a !== doc.documentElement && d < 14; a = a.parentElement, d++) {
+            if (a.matches("nav, header, footer, aside, [role='navigation'], [role='menubar'], [role='tablist']")) return true;
+            if (/nav|menu|topbar|toolbar|breadcrumb|sidebar|header/i.test(autoClass(a) + " " + (a.id || ""))) {
+                const r = a.getBoundingClientRect();
+                if (r.height < 160 || r.width < 320) return true; // thanh ngang mỏng hoặc cột bên (không tính khung bọc cả trang)
+            }
+            const pos = win.getComputedStyle(a).position;
+            if (pos === "fixed" || pos === "sticky") { const r = a.getBoundingClientRect(); if (r.top < 140 && r.height < 170) return true; }
+        }
+        const link = el.closest("a[href]");
+        return !!link && !/^(#|javascript:|$)/i.test((link.getAttribute("href") || "").trim());
+    }
+
+    function autoGeoCandidates(doc, card) {
         const win = doc.defaultView, out = [];
-        const vh = win.innerHeight;
         const all = doc.body.querySelectorAll("div, li, label, button, a, td, section, p, span");
         let n = 0;
         for (const el of all) {
             if (++n > 6000) break;
             if (el.closest(AUTO_UI_SKIP) || el.closest(AUTO_NAV_SKIP)) continue;
+            if (card && !card.contains(el)) continue;
             const r = el.getBoundingClientRect();
             if (r.width < 60 || r.width > 800 || r.height < 26 || r.height > 260) continue;
-            if (r.bottom < 0 || r.top > vh) continue;
             const cs = win.getComputedStyle(el);
             if (cs.display === "none" || cs.visibility === "hidden" || parseFloat(cs.opacity) < 0.05) continue;
             const boxy = cs.cursor === "pointer" || cs.boxShadow !== "none"
                 || (cs.backgroundColor !== "rgba(0, 0, 0, 0)" && cs.backgroundColor !== "transparent")
                 || ["Top", "Right", "Bottom", "Left"].some(s => parseFloat(cs["border" + s + "Width"]) > 0 && cs["border" + s + "Style"] !== "none");
             if (!boxy) continue;
+            if (autoInNav(el)) continue;
             if (el.querySelector("input[type=text], input[type=number], textarea, button")) continue;
             const hasMath = !!el.querySelector(AUTO_MATH_SEL);
             const txt = autoText(el);
@@ -2866,38 +3090,51 @@
     }
 
     function autoFindAnchor(doc) {
-        const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
-        let t, found = null;
-        while ((t = walker.nextNode())) {
-            const v = t.nodeValue || "";
-            if (v.length < 120 && /ch[ọo]n[^.]{0,25}đ[áa]p\s*[áa]n/i.test(v) && t.parentElement && !t.parentElement.closest(AUTO_UI_SKIP) && autoVisible(t.parentElement)) {
-                found = t.parentElement.getBoundingClientRect();
-            }
-        }
+        const re = /ch[ọo]n[^.]{0,25}đ[áa]p\s*[áa]n/i;
+        let found = null;
+        // Thẻ sâu nhất có chữ khớp: chịu được trường hợp "Hãy chọn <b>1</b> đáp án đúng"
+        doc.querySelectorAll("p, i, em, span, div, small, label, li").forEach(el => {
+            if (el.closest(AUTO_UI_SKIP)) return;
+            const t = (el.textContent || "").replace(/\s+/g, " ").trim();
+            if (t.length > 100 || !re.test(t) || !autoVisible(el)) return;
+            if ([...el.children].some(c => re.test((c.textContent || "").replace(/\s+/g, " ")))) return;
+            found = el.getBoundingClientRect();
+        });
         return found;
     }
 
     const autoDebug = { cands: 0 };
     function autoFindOptionGroup(area) {
+        const card = findQuestionCard();
+        let g = autoFindOptionGroupCore(area, card);
+        if (!g && card) g = autoFindOptionGroupCore(area, null); // không thấy trong khung thì tìm rộng ra (vẫn loại trừ menu)
+        return g;
+    }
+
+    function autoFindOptionGroupCore(area, card) {
         let best = null;
         autoDebug.cands = 0;
+        autoDebug.top = [];
         for (const doc of autoDocs()) {
             const win = doc.defaultView;
             const set = new Set();
             doc.querySelectorAll("input[type=radio], input[type=checkbox]").forEach(inp => {
                 if (inp.closest(AUTO_UI_SKIP) || inp.disabled) return;
+                if (card && doc === document && !card.contains(inp)) return;
                 const h = autoHolder(inp);
-                if (h) set.add(h);
+                if (h && !autoInNav(h)) set.add(h);
             });
             doc.querySelectorAll(AUTO_SELECTOR).forEach(el => {
                 if (el.closest(AUTO_UI_SKIP) || el.closest(AUTO_NAV_SKIP) || !autoVisible(el)) return;
+                if (card && doc === document && !card.contains(el)) return;
+                if (autoInNav(el)) return;
                 const r = el.getBoundingClientRect();
                 if (r.width > 900 || r.height > 500) return;
                 if (!autoText(el) && !el.querySelector("img, svg, canvas, input")) return;
                 if (el.querySelector("input[type=text], input[type=number], textarea")) return;
                 set.add(el);
             });
-            try { autoGeoCandidates(doc).forEach(el => set.add(el)); } catch (e) {}
+            try { autoGeoCandidates(doc, doc === document ? card : null).forEach(el => set.add(el)); } catch (e) {}
             const anchor = autoFindAnchor(doc);
             let list = [...set];
             autoDebug.cands += list.length;
@@ -2906,11 +3143,19 @@
 
             const buckets = new Map();
             const add = (key, el) => { if (!key) return; if (!buckets.has(key)) buckets.set(key, []); buckets.get(key).push(el); };
-            list.forEach(el => { add(el.parentElement, el); add(el.parentElement && el.parentElement.parentElement, el); });
+            list.forEach(el => {
+                let p = el.parentElement;
+                for (let lvl = 0; lvl < 4 && p; lvl++, p = p.parentElement) add(p, el); // ô đáp án có thể lồng sâu 1-4 tầng thẻ
+                add("sig:" + el.tagName + "." + autoClass(el).replace(/(^|\s)(active|selected|checked|chosen|picked|hover|focus|disabled)(?=\s|$)/g, " ").trim().replace(/\s+/g, " "), el); // cùng loại thẻ + cùng class
+            });
 
             buckets.forEach(els => {
                 const n = els.length;
                 if (n < 2 || n > 10 || !els.every(e => e.tagName === els[0].tagName)) return;
+                const rects = els.map(e => e.getBoundingClientRect());
+                const ws = rects.map(r => r.width), hs0 = rects.map(r => r.height);
+                if (Math.max(...ws) / Math.max(1, Math.min(...ws)) > 1.8 || Math.max(...hs0) / Math.max(1, Math.min(...hs0)) > 3) return; // các ô đáp án phải gần cùng cỡ
+                if (els.filter(e => AUTO_NAVWORD_RE.test(autoText(e))).length >= Math.ceil(n * 0.5)) return; // chữ như "Vào thi / Thành tích" => menu
                 let score = 0;
                 if (n >= 3 && n <= 5) score += 4; else if (n === 2) score += 2;
                 if (els.some(e => e.matches("input") || e.querySelector("input[type=radio], input[type=checkbox]"))) score += 3;
@@ -2919,12 +3164,15 @@
                 if (doc === document && area && els.every(e => area.contains(e))) score += 2;
                 const hs = els.map(e => e.getBoundingClientRect().height);
                 if (Math.max(...hs) / Math.max(1, Math.min(...hs)) < 2.5) score += 1;
-                if (els.every(e => { const r = e.getBoundingClientRect(); return r.bottom > 0 && r.top < win.innerHeight; })) score += 1;
+                score += 1;
                 if (els.every(e => AUTO_CLASS_RE.test(autoClass(e)))) score += 2;
+                if (rects.every(r => r.width >= 150 && r.height >= 40)) score += 1; // ô đáp án thường to
+                if (new Set(els.map(e => e.tagName + autoClass(e).replace(/\b(active|selected|checked|chosen|picked)\b/g, "").trim())).size === 1) score += 1;
                 if (anchor) {
-                    const top = Math.min(...els.map(e => e.getBoundingClientRect().top));
-                    if (top >= anchor.bottom - 8) { score += 4; if (top - anchor.bottom < 400) score += 1; } else score -= 2;
+                    const top = Math.min(...rects.map(r => r.top));
+                    if (top >= anchor.bottom - 8) { score += 4; if (top - anchor.bottom < 400) score += 1; } else score -= 6; // ô đáp án luôn nằm dưới dòng hướng dẫn
                 }
+                if (autoDebug.top) autoDebug.top.push({ score, texts: els.map(e => autoText(e).slice(0, 18)) });
                 if (score >= 5 && (!best || score > best.score)) {
                     const sorted = els.slice().sort((a, b) => (a.compareDocumentPosition(b) & 4) ? -1 : 1);
                     best = { els: sorted, score, doc };
@@ -3091,7 +3339,7 @@
         if (pastedImage && !fresh) qImg = pastedImage;
         else if ((ev && ev.shiftKey) || hasContentImg || hasMathMarkup || qText.length < 25) {
             onStatus("📸 Đề có ảnh/công thức, đang chụp vùng đề...");
-            try { const r = await captureElementSmart(root, onStatus); qImg = canvasToImage(r.canvas, 1600); } catch (e) {}
+            try { const r = await captureWholePage(onStatus); qImg = canvasToImage(r.canvas, 2400); } catch (e) {}
         }
 
         const parts = [{ text: "ĐỀ BÀI (chữ đọc từ trang, có thể thiếu công thức dạng ảnh):\n" + (qText || "(không có chữ, xem ảnh)") }];
@@ -3131,6 +3379,7 @@
 
         for (const n of choices) {
             const el = optEls[n - 1];
+            if (autoInNav(el)) { report.push(`Bỏ qua đáp án ${n}: đây là menu/liên kết của trang, không bấm`); continue; }
             autoMark(el);
             const label = optInfo[n - 1].text ? optInfo[n - 1].text.slice(0, 60) : "(đáp án dạng ảnh)";
             if (dry) { report.push(`Đáp án ${n}: ${label} — đã đánh dấu khung xanh (chưa bấm)`); continue; }
