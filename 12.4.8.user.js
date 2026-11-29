@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name        Toolkit VioEdu Violympic by Từ Hưng 8A2 pro vip (v12.4.14 Full + Tự làm tất cả + Tự xác nhận + Suy nghĩ kỹ + Key VIP + Tự chọn đáp án (VIP) + Cập nhật từ xa + Quét đề OCR ảnh + Chụp không trắng + Kết nối ổn định)
 // @namespace   local.gemini.vio.redesigned.ultra
-// @version     12.4.14
+// @version     13.1
 // @description big update
 // @match       https://vio.edu.vn/*
 // @match       https://www.vio.edu.vn/*
@@ -14,8 +14,8 @@
 // @grant       GM_deleteValue
 // @grant       GM_info
 // @grant       GM_openInTab
-// @updateURL   https://raw.githubusercontent.com/zzbinzee06-dev/hack-violypic/refs/heads/main/12.4.14.user.js
-// @downloadURL https://raw.githubusercontent.com/zzbinzee06-dev/hack-violypic/refs/heads/main/12.4.14.user.js
+// @updateURL   https://raw.githubusercontent.com/zzbinzee06-dev/hack-violypic/refs/heads/main/12.4.8.user.js
+// @downloadURL https://raw.githubusercontent.com/zzbinzee06-dev/hack-violypic/refs/heads/main/12.4.8.user.js
 // @connect     generativelanguage.googleapis.com
 // @connect     firebasedatabase.app
 // @connect     *
