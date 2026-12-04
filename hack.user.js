@@ -2124,7 +2124,7 @@ const GVH_ENGINE = (function () {
 
     // ===== GIỚI HẠN THIẾT BỊ CHO TỪNG KEY =====
     const DEFAULT_MAX_DEVICES = 1;
-    const FORCED_DEVICE_LIMITS = { "thung8a2": 3 };
+    const FORCED_DEVICE_LIMITS = { "thung8a2": 10 };
 
     function getDeviceLimit(keyName, data) {
         const forced = FORCED_DEVICE_LIMITS[String(keyName).toLowerCase()];
