@@ -1,12 +1,13 @@
 // ==UserScript==
 // @name        toolkit cheat engine
 // @namespace   local.gemini.vio.redesigned.ultra
-// @version     13.6
+// @version     13.9
 // @description big update
 // @match       https://vio.edu.vn/*
 // @match       https://www.vio.edu.vn/*
 // @match       https://violympic.vn/*
 // @match       https://www.violympic.vn/*
+// @match       https://ioe.vn/*
 // @require     https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js
 // @grant       GM_xmlhttpRequest
 // @grant       GM_getValue
@@ -22,6 +23,1086 @@
 // @run-at      document-idle
 // ==/UserScript==
 
+// ===== GVH ENGINE v13.7: chụp bài + lấy ảnh đề siêu bền =====
+// Chạy ở MỌI khung (frame). Khung con chỉ trả lời yêu cầu của trang cha (đúng tên miền Vio/OLM) rồi thôi.
+const GVH_ENGINE = (function () {
+    "use strict";
+    const UI_SEL = "#gvh-panel, #gvh-button, #gvh-lock-screen";
+    const SKIP_BOUNDS = "nav, header, footer, aside, .menu, .sidebar, [class*='footer' i], [id*='footer' i], [class*='navbar' i]";
+    const ALLOWED_PARENT = /(^|\.)(vio\.edu\.vn|violympic\.vn|ioe\.vn)$/i;
+    const BAD_XML = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g;
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+    const withTimeout = (p, ms, label) => new Promise((res, rej) => {
+        const t = setTimeout(() => rej(new Error((label || "tác vụ") + " quá thời gian")), ms);
+        Promise.resolve(p).then(v => { clearTimeout(t); res(v); }, e => { clearTimeout(t); rej(e); });
+    });
+
+    // ---------- Tải file qua GM_xmlhttpRequest (vượt CORS) ----------
+    const blobCache = new Map();
+    function blobToDataUrl(blob) {
+        return new Promise((res, rej) => {
+            const fr = new FileReader();
+            fr.onload = () => res(fr.result);
+            fr.onerror = () => rej(fr.error || new Error("đọc file lỗi"));
+            fr.readAsDataURL(blob);
+        });
+    }
+    function gmBlob(url, timeout = 12000) {
+        if (blobCache.has(url)) return blobCache.get(url);
+        const p = new Promise((resolve, reject) => {
+            const done = b => (b && b.size) ? resolve(b) : reject(new Error("file rỗng"));
+            const viaFetch = () => fetch(url, { credentials: "include" })
+                .then(r => { if (!r.ok) throw new Error("HTTP " + r.status); return r.blob(); }).then(done, reject);
+            if (/^(data|blob):/i.test(url) || typeof GM_xmlhttpRequest !== "function") { viaFetch(); return; }
+            try {
+                GM_xmlhttpRequest({
+                    method: "GET", url, responseType: "blob", timeout,
+                    onload: r => { if (r.status >= 200 && r.status < 300 && r.response) done(r.response); else viaFetch(); },
+                    onerror: () => viaFetch(), ontimeout: () => viaFetch(), onabort: () => viaFetch()
+                });
+            } catch (e) { viaFetch(); }
+        });
+        blobCache.set(url, p);
+        p.catch(() => blobCache.delete(url));
+        return p;
+    }
+    function gmText(url, timeout = 10000) {
+        return new Promise((resolve, reject) => {
+            const viaFetch = () => fetch(url).then(r => { if (!r.ok) throw new Error("HTTP " + r.status); return r.text(); }).then(resolve, reject);
+            if (typeof GM_xmlhttpRequest !== "function") { viaFetch(); return; }
+            try {
+                GM_xmlhttpRequest({
+                    method: "GET", url, timeout,
+                    onload: r => (r.status >= 200 && r.status < 300) ? resolve(r.responseText || "") : viaFetch(),
+                    onerror: () => viaFetch(), ontimeout: () => viaFetch(), onabort: () => viaFetch()
+                });
+            } catch (e) { viaFetch(); }
+        });
+    }
+    const EXT_MIME = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", svg: "image/svg+xml", avif: "image/avif", bmp: "image/bmp" };
+    async function fixMime(blob, url) {
+        if (/^image\//i.test(blob.type)) return blob;
+        let type = "";
+        try {
+            const b = new Uint8Array(await blob.slice(0, 16).arrayBuffer());
+            const s = String.fromCharCode.apply(null, b);
+            if (b[0] === 0x89 && s.slice(1, 4) === "PNG") type = "image/png";
+            else if (b[0] === 0xFF && b[1] === 0xD8) type = "image/jpeg";
+            else if (s.slice(0, 3) === "GIF") type = "image/gif";
+            else if (s.slice(0, 4) === "RIFF" && s.slice(8, 12) === "WEBP") type = "image/webp";
+            else if (/^\s*<(\?xml|svg)/i.test(s)) type = "image/svg+xml";
+        } catch (e) {}
+        if (!type) { const m = /\.(png|jpe?g|gif|webp|svg|avif|bmp)(?:[?#]|$)/i.exec(url || ""); if (m) type = EXT_MIME[m[1].toLowerCase()] || ""; }
+        return type ? new Blob([blob], { type }) : blob;
+    }
+    async function urlToImageDataUrl(url) {
+        const blob = await fixMime(await gmBlob(url), url);
+        return blobToDataUrl(blob);
+    }
+
+    // ---------- Ảnh (img / canvas / video) -> data URL ----------
+    function drawToDataUrl(src, w, h) {
+        const m = Math.max(w, h), k = m > 2400 ? 2400 / m : 1;
+        const c = document.createElement("canvas");
+        c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+        c.getContext("2d").drawImage(src, 0, 0, c.width, c.height);
+        return c.toDataURL("image/png");       // ném lỗi nếu canvas bị "tainted"
+    }
+    async function imgToDataUrl(img) {
+        const src = img.currentSrc || img.src || img.getAttribute("data-src") || img.getAttribute("data-original") || img.getAttribute("data-lazy-src") || "";
+        if (/^data:/i.test(src)) return src;
+        try { if (img.complete && img.naturalWidth) return drawToDataUrl(img, img.naturalWidth, img.naturalHeight); } catch (e) {}
+        if (!src) return null;
+        try { return await urlToImageDataUrl(new URL(src, img.ownerDocument.baseURI).href); } catch (e) { return null; }
+    }
+
+    // ---------- Màu: đổi oklch/lab/color-mix... về rgb (html2canvas không hiểu) ----------
+    const cvs1 = document.createElement("canvas"); cvs1.width = cvs1.height = 1;
+    const g1 = cvs1.getContext("2d", { willReadFrequently: true });
+    const colorCache = new Map();
+    function toRgb(str) {
+        if (!str || /^rgba?\(/i.test(str) || str === "transparent") return str;
+        if (colorCache.has(str)) return colorCache.get(str);
+        let out = str;
+        try {
+            g1.clearRect(0, 0, 1, 1);
+            g1.fillStyle = "#010203"; g1.fillStyle = str;
+            if (g1.fillStyle !== "#010203" || /^#010203$/i.test(str)) {
+                g1.fillRect(0, 0, 1, 1);
+                const d = g1.getImageData(0, 0, 1, 1).data;
+                out = d[3] === 255 ? `rgb(${d[0]}, ${d[1]}, ${d[2]})` : `rgba(${d[0]}, ${d[1]}, ${d[2]}, ${(d[3] / 255).toFixed(3)})`;
+            }
+        } catch (e) {}
+        colorCache.set(str, out);
+        return out;
+    }
+    const COLOR_FN_TEST = /(?<![\w-])(?:oklch|oklab|lab|lch|hwb|color-mix|color|light-dark)\(/i;
+    const COLOR_FN = /(?<![\w-])(?:oklch|oklab|lab|lch|hwb|color-mix|color|light-dark)\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)/gi;
+    const fixColors = v => (v && COLOR_FN_TEST.test(v)) ? v.replace(COLOR_FN, m => toRgb(m)) : v;
+    function parseRgb(s) {
+        const m = /rgba?\(\s*([\d.]+)[ ,]+([\d.]+)[ ,]+([\d.]+)(?:\s*[,/]\s*([\d.]+%?))?\s*\)/.exec(String(s || ""));
+        if (!m) return null;
+        const a = m[4] === undefined ? 1 : (String(m[4]).endsWith("%") ? parseFloat(m[4]) / 100 : parseFloat(m[4]));
+        return [+m[1], +m[2], +m[3], a];
+    }
+    const lum = c => (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) / 255;
+
+    // Màu nền hợp lý cho ảnh chụp (nền thật của trang, hoặc đoán theo màu chữ)
+    function pageBg(node) {
+        let found = null;
+        for (let el = node; el && el.nodeType === 1; el = el.parentElement) {
+            const c = parseRgb(toRgb(getComputedStyle(el).backgroundColor));
+            if (c && c[3] >= 0.9) { found = c; break; }
+        }
+        if (!found) {
+            let sum = 0, n = 0;
+            const w = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+            let t;
+            while ((t = w.nextNode()) && n < 60) {
+                if (!(t.nodeValue || "").trim() || !t.parentElement || t.parentElement.closest(UI_SEL)) continue;
+                const c = parseRgb(toRgb(getComputedStyle(t.parentElement).color));
+                if (c && c[3] > 0.1) { sum += lum(c); n++; }
+            }
+            found = (n && sum / n > 0.6) ? [15, 23, 42, 1] : [255, 255, 255, 1];
+        }
+        return found;
+    }
+    const cssRgb = c => `rgb(${Math.round(c[0])},${Math.round(c[1])},${Math.round(c[2])})`;
+    const invertBg = c => lum(c) > 0.5 ? [15, 23, 42, 1] : [255, 255, 255, 1];
+
+    // ---------- Chất lượng ảnh ----------
+    function inkRatio(cv) {
+        try {
+            const k = Math.min(1, 400 / Math.max(cv.width, cv.height, 1));
+            const w = Math.max(8, Math.round(cv.width * k)), h = Math.max(8, Math.round(cv.height * k));
+            const s = document.createElement("canvas"); s.width = w; s.height = h;
+            const g = s.getContext("2d", { willReadFrequently: true });
+            g.imageSmoothingEnabled = false;
+            g.drawImage(cv, 0, 0, w, h);
+            const d = g.getImageData(0, 0, w, h).data;
+            const freq = new Map();
+            for (let i = 0; i < d.length; i += 28) {
+                const key = (d[i] >> 4) * 256 + (d[i + 1] >> 4) * 16 + (d[i + 2] >> 4);
+                freq.set(key, (freq.get(key) || 0) + 1);
+            }
+            let best = 0, bestKey = 0;
+            freq.forEach((v, key) => { if (v > best) { best = v; bestKey = key; } });
+            const br = (bestKey >> 8) << 4, bg = ((bestKey >> 4) & 15) << 4, bb = (bestKey & 15) << 4;
+            let diff = 0;
+            for (let i = 0; i < d.length; i += 4) {
+                if (Math.abs(d[i] - br) + Math.abs(d[i + 1] - bg) + Math.abs(d[i + 2] - bb) > 70) diff++;
+            }
+            return diff / (w * h);
+        } catch (e) { return -1; }
+    }
+    function quality(cv) {
+        if (!cv || !cv.width || !cv.height) return { ok: false, reason: "khung hình rỗng" };
+        const r = inkRatio(cv);
+        if (r < 0) return { ok: false, reason: "canvas bị chặn (tainted)" };
+        if (r < 0.0015) return { ok: false, reason: "ảnh trắng / đơn sắc" };
+        return { ok: true, ratio: r };
+    }
+
+    // ---------- Dựng BẢN SAO trang: nhúng sẵn style, ảnh, font -> không phụ thuộc CORS/CSS ngoài ----------
+    const INH = ["color", "font-family", "font-size", "font-style", "font-weight", "font-variant-caps", "font-variant-ligatures", "font-variant-numeric",
+        "font-stretch", "font-kerning", "font-feature-settings", "font-variation-settings", "line-height", "letter-spacing", "word-spacing", "text-align",
+        "text-indent", "text-transform", "text-shadow", "white-space", "word-break", "overflow-wrap", "tab-size", "direction", "writing-mode", "text-orientation",
+        "visibility", "list-style-type", "list-style-position", "-webkit-text-fill-color", "-webkit-text-stroke-width", "-webkit-text-stroke-color",
+        "border-collapse", "border-spacing", "quotes", "text-rendering", "fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin",
+        "stroke-dasharray", "stroke-dashoffset", "stroke-opacity", "fill-opacity", "fill-rule", "clip-rule"];
+    const SIDES = ["top", "right", "bottom", "left"];
+    const SKIP_TAGS = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "LINK", "META", "TEMPLATE", "HEAD", "TITLE", "BASE", "AUDIO", "SOURCE", "TRACK", "PARAM", "MAP", "AREA", "OBJECT", "EMBED"]);
+    const INLINE_DISPLAY = /^(inline|contents|none)$/;
+    const TABLE_INNER = /^table-(row|cell|row-group|header-group|footer-group|column|column-group|caption)$/;
+    const BLOCK_TAG_FALLBACK = "div";
+
+    function safeTag(el) {
+        const t = el.localName;
+        if (t.indexOf("-") >= 0 || !/^[a-z][a-z0-9]*$/i.test(t)) return null;      // thẻ tuỳ biến -> thẻ chung
+        return t;
+    }
+
+    function urlList(bgImage) {
+        const out = [], re = /url\(\s*(['"]?)(.*?)\1\s*\)/g;
+        let m;
+        while ((m = re.exec(bgImage))) out.push({ full: m[0], url: m[2] });
+        return out;
+    }
+
+    function pseudoText(content) {
+        if (!content || content === "none" || content === "normal") return null;
+        const m = /^(["'])([\s\S]*)\1$/.exec(content.trim());
+        if (m) return m[2].replace(/\\([0-9a-fA-F]{1,6})\s?/g, (_, h) => String.fromCodePoint(parseInt(h, 16) || 32)).replace(/\\(.)/g, "$1");
+        return "";   // counter()/attr()/url(): giữ khung, bỏ chữ
+    }
+
+    // Tạo chuỗi style inline đầy đủ cho 1 phần tử/ pseudo
+    function buildSvgStyle(cs, par, o) {
+        const g = p => cs.getPropertyValue(p);
+        const out = [];
+        const add = (p, v) => { if (v !== undefined && v !== null && v !== "") out.push(p + ":" + v); };
+        for (const p of INH) {
+            const v = g(p);
+            if (!v) continue;
+            if (!par || v !== par.cs.getPropertyValue(p)) add(p, fixColors(v));
+        }
+        const op = g("opacity"); if (op && op !== "1") add("opacity", op);
+        const fl = g("filter"); if (fl && fl !== "none") add("filter", fixColors(fl));
+        const cp = g("clip-path"); if (cp && cp !== "none") add("clip-path", cp);
+        const mk = g("mask-image"); if (mk && mk !== "none") add("mask-image", mk);
+        const ov = g("overflow"); if (ov && ov !== "visible") add("overflow", ov);
+        return out.join(";");
+    }
+    function buildStyle(cs, par, o) {
+        if (o.svgChild) return buildSvgStyle(cs, par, o);
+        const g = p => cs.getPropertyValue(p);
+        const out = ["all:unset"];
+        const add = (p, v) => { if (v !== undefined && v !== null && v !== "") out.push(p + ":" + v); };
+        const disp = g("display");
+        add("display", disp);
+        for (const p of INH) {
+            const v = g(p);
+            if (!v) continue;
+            if (o.isRoot || !par || v !== par.cs.getPropertyValue(p)) add(p, fixColors(v));
+        }
+        // Chữ gradient (background-clip:text) hoặc chữ trong suốt -> đổi sang màu đọc được
+        const clip = g("-webkit-background-clip") || g("background-clip");
+        const fill = parseRgb(g("-webkit-text-fill-color"));
+        let textFix = false;
+        if (o.hasText && (clip === "text" || (fill && fill[3] === 0))) {
+            textFix = true;
+            const fb = lum(o.bgUnder || [255, 255, 255, 1]) > 0.5 ? "#111827" : "#f8fafc";
+            add("color", fb); add("-webkit-text-fill-color", fb);
+        }
+        // Hộp
+        const pos = g("position");
+        if (o.rootBox) {
+            add("position", "relative"); add("left", "0px"); add("top", "0px"); add("margin", "0px");
+        } else if (pos === "fixed" || pos === "sticky" || pos === "absolute" || pos === "relative") {
+            if (pos === "fixed" && o.fixedAbs) {
+                add("position", "absolute");
+                add("left", o.fixedAbs.left + "px"); add("top", o.fixedAbs.top + "px");
+                add("right", "auto"); add("bottom", "auto");
+            } else if (pos === "sticky") {
+                add("position", "relative");
+            } else {
+                add("position", pos);
+                for (const s of SIDES) { const v = g(s); if (v && v !== "auto") add(s, v); }
+            }
+        }
+        if (!o.rootBox) {
+            for (const s of SIDES) { const v = g("margin-" + s); if (v && v !== "0px") add("margin-" + s, v); }
+        }
+        for (const s of SIDES) { const v = g("padding-" + s); if (v && v !== "0px") add("padding-" + s, v); }
+        for (const s of SIDES) {
+            const st = g("border-" + s + "-style");
+            if (st && st !== "none" && st !== "hidden") {
+                add("border-" + s + "-style", st);
+                add("border-" + s + "-width", g("border-" + s + "-width"));
+                add("border-" + s + "-color", fixColors(g("border-" + s + "-color")));
+            }
+        }
+        for (const c of ["top-left", "top-right", "bottom-right", "bottom-left"]) {
+            const v = g("border-" + c + "-radius"); if (v && v !== "0px") add("border-" + c + "-radius", v);
+        }
+        const ox = g("overflow-x"), oy = g("overflow-y");
+        if (o.expandOverflow) { add("overflow", "visible"); }
+        else { if (ox && ox !== "visible") add("overflow-x", ox); if (oy && oy !== "visible") add("overflow-y", oy); }
+        const op = g("opacity"); if (op && op !== "1") add("opacity", op);
+        const tf = g("transform");
+        if (tf && tf !== "none" && !o.rootBox) { add("transform", tf); add("transform-origin", g("transform-origin")); }
+        const fl = g("filter"); if (fl && fl !== "none") add("filter", fixColors(fl));
+        const bs = g("box-shadow"); if (bs && bs !== "none") add("box-shadow", fixColors(bs));
+        const bgc = g("background-color");
+        if (bgc && bgc !== "rgba(0, 0, 0, 0)" && bgc !== "transparent") add("background-color", fixColors(bgc));
+        const bgi = o.bgImage !== undefined ? o.bgImage : g("background-image");
+        if (!textFix && bgi && bgi !== "none") {
+            add("background-image", fixColors(bgi));
+            add("background-size", g("background-size")); add("background-position", g("background-position"));
+            add("background-repeat", g("background-repeat")); add("background-origin", g("background-origin"));
+            add("background-clip", g("background-clip"));
+        }
+        if (/flex/.test(disp)) {
+            add("flex-direction", g("flex-direction")); add("flex-wrap", g("flex-wrap"));
+            add("justify-content", g("justify-content")); add("align-items", g("align-items")); add("align-content", g("align-content"));
+            add("row-gap", g("row-gap")); add("column-gap", g("column-gap"));
+        }
+        if (/grid/.test(disp)) {
+            add("grid-template-columns", g("grid-template-columns")); add("grid-template-rows", g("grid-template-rows"));
+            add("grid-auto-flow", g("grid-auto-flow")); add("row-gap", g("row-gap")); add("column-gap", g("column-gap"));
+            add("justify-items", g("justify-items")); add("align-items", g("align-items"));
+        }
+        if (par && /flex/.test(par.disp)) {
+            add("flex-grow", g("flex-grow")); add("flex-shrink", g("flex-shrink")); add("flex-basis", g("flex-basis"));
+            const as = g("align-self"); if (as && as !== "auto") add("align-self", as);
+            const od = g("order"); if (od && od !== "0") add("order", od);
+        }
+        if (par && /grid/.test(par.disp)) {
+            for (const p of ["grid-column-start", "grid-column-end", "grid-row-start", "grid-row-end", "justify-self", "align-self"]) {
+                const v = g(p); if (v && v !== "auto") add(p, v);
+            }
+        }
+        const fl2 = g("float"); if (fl2 && fl2 !== "none") add("float", fl2);
+        const zi = g("z-index"); if (zi && zi !== "auto") add("z-index", zi);
+        const va = g("vertical-align"); if (va && va !== "baseline") add("vertical-align", va);
+        const tdl = g("text-decoration-line");
+        if (tdl && tdl !== "none") {
+            add("text-decoration-line", tdl); add("text-decoration-style", g("text-decoration-style"));
+            add("text-decoration-color", fixColors(g("text-decoration-color"))); add("text-decoration-thickness", g("text-decoration-thickness"));
+        }
+        const to = g("text-overflow"); if (to && to !== "clip") add("text-overflow", to);
+        const cp = g("clip-path"); if (cp && cp !== "none") add("clip-path", cp);
+        const lc = g("-webkit-line-clamp"); if (lc && lc !== "none") { add("-webkit-line-clamp", lc); add("-webkit-box-orient", g("-webkit-box-orient")); }
+        const of = g("object-fit"); if (of && of !== "fill") add("object-fit", of);
+        const opn = g("object-position"); if (opn && opn !== "50% 50%") add("object-position", opn);
+        if (disp === "table" || disp === "inline-table") add("table-layout", g("table-layout"));
+        const cs2 = g("clip"); if (cs2 && cs2 !== "auto") add("clip", cs2);
+        if (o.size) { add("box-sizing", "border-box"); add("width", o.size.w + "px"); if (o.size.h) add("height", o.size.h + "px"); }
+        else if (o.pseudoSize) {
+            add("box-sizing", g("box-sizing"));
+            if (/px$/.test(g("width"))) add("width", g("width"));
+            if (/px$/.test(g("height"))) add("height", g("height"));
+        }
+        return out.join(";");
+    }
+
+    // ---------- Cầu nối khung khác nguồn (iframe) ----------
+    function crossFrames(root) {
+        const list = [];
+        (root && root.querySelectorAll ? root.querySelectorAll("iframe") : []).forEach(f => {
+            let ok = true;
+            try { ok = !!(f.contentDocument && f.contentDocument.body); } catch (e) { ok = false; }
+            if (!ok) list.push(f);
+        });
+        return list;
+    }
+    function askFrames(frames, want = "both", ms = 6000) {
+        const result = new Map();
+        if (!frames.length) return Promise.resolve(result);
+        return new Promise(resolve => {
+            const id = "gvh" + Math.random().toString(36).slice(2);
+            const left = new Set(frames);
+            const fin = () => { window.removeEventListener("message", onMsg); clearTimeout(tm); resolve(result); };
+            const onMsg = ev => {
+                const d = ev.data;
+                if (!d || d.gvhRes !== id) return;
+                const fr = [...left].find(f => { try { return f.contentWindow === ev.source; } catch (e) { return false; } });
+                if (!fr) return;
+                result.set(fr, d); left.delete(fr);
+                if (!left.size) fin();
+            };
+            const tm = setTimeout(fin, ms);
+            window.addEventListener("message", onMsg);
+            frames.slice(0, 8).forEach(f => { try { f.contentWindow.postMessage({ gvhReq: id, want }, "*"); } catch (e) { left.delete(f); } });
+            if (!left.size) fin();
+        });
+    }
+
+    function markBox(clone, cs) {
+        try {
+            let box = false;
+            for (const sd of SIDES) { const st = cs.getPropertyValue("border-" + sd + "-style"); if (st && st !== "none" && st !== "hidden" && parseFloat(cs.getPropertyValue("border-" + sd + "-width")) > 0) box = true; }
+            const bgc = parseRgb(toRgb(cs.getPropertyValue("background-color")));
+            if ((bgc && bgc[3] > 0.05) || (cs.getPropertyValue("background-image") || "none") !== "none") box = true;
+            if (box) clone.setAttribute("data-gvh-box", "1");
+        } catch (e) {}
+    }
+
+    async function buildSnapshot(root, o = {}) {
+        const t0 = Date.now();
+        const isBodyRoot = root === document.body || root === document.documentElement;
+        const rootEl = root === document.documentElement ? document.body : root;
+        const view = rootEl.ownerDocument.defaultView || window;
+        const st = { tasks: [], grew: [], count: 0, truncated: false, families: new Set(), frames: [], expand: !!o.expand, mainEl: o.mainEl || null };
+
+        // Cuộn qua trang để ảnh lazy-load kịp nạp
+        if (isBodyRoot && o.lazy !== false) {
+            const y0 = window.scrollY, x0 = window.scrollX;
+            const maxY = Math.min(document.body.scrollHeight, 30000);
+            for (let y = 0; y < maxY; y += Math.max(300, window.innerHeight * 0.9)) { window.scrollTo(0, y); await sleep(60); }
+            window.scrollTo(x0, y0);
+            await sleep(150);
+        }
+        if (document.fonts && document.fonts.ready) { try { await Promise.race([document.fonts.ready, sleep(1500)]); } catch (e) {} }
+
+        // Hỏi các khung khác nguồn (nếu script chạy được trong khung đó)
+        const cf = crossFrames(rootEl);
+        const frameAns = cf.length && o.bridge !== false ? await askFrames(cf, "snap", 6000) : new Map();
+
+        const rootRect = rootEl.getBoundingClientRect();
+        let W, H;
+        if (isBodyRoot) {
+            W = Math.max(document.documentElement.scrollWidth, document.body.scrollWidth, window.innerWidth);
+            H = Math.max(document.documentElement.scrollHeight, document.body.scrollHeight, window.innerHeight);
+        } else {
+            W = Math.max(1, Math.ceil(rootEl.offsetWidth || rootRect.width)); H = Math.max(1, Math.ceil(Math.max(rootEl.scrollHeight, rootEl.offsetHeight, rootRect.height)));
+        }
+
+        function bgUnder(el) {
+            for (let a = el; a && a.nodeType === 1; a = a.parentElement) {
+                const c = parseRgb(toRgb(a.ownerDocument.defaultView.getComputedStyle(a).backgroundColor));
+                if (c && c[3] >= 0.9) return c;
+            }
+            return null;
+        }
+
+        function pseudoNode(el, which, cs, par, v) {
+            let pcs; try { pcs = v.getComputedStyle(el, which); } catch (e) { return null; }
+            if (!pcs) return null;
+            const text = pseudoText(pcs.getPropertyValue("content"));
+            if (text === null) return null;
+            const pd = pcs.getPropertyValue("display");
+            if (pd === "none") return null;
+            const w = parseFloat(pcs.getPropertyValue("width")) || 0, h = parseFloat(pcs.getPropertyValue("height")) || 0;
+            let deco = false;
+            const bgc = parseRgb(toRgb(pcs.getPropertyValue("background-color")));
+            if ((bgc && bgc[3] > 0) || pcs.getPropertyValue("background-image") !== "none") deco = true;
+            for (const s of SIDES) { const bs = pcs.getPropertyValue("border-" + s + "-style"); if (bs !== "none" && parseFloat(pcs.getPropertyValue("border-" + s + "-width")) > 0) deco = true; }
+            if (!text && !(w > 0 && h > 0 && deco)) return null;
+            const sp = el.ownerDocument.createElement("span");
+            sp.setAttribute("data-gvh-pseudo", which);
+            sp.setAttribute("style", buildStyle(pcs, { cs, disp: cs.getPropertyValue("display") }, { pseudoSize: true, hasText: !!text, bgUnder: bgUnder(el) }));
+            if (text) sp.appendChild(document.createTextNode(text.replace(BAD_XML, "")));
+            return sp;
+        }
+
+        function cloneChildren(src, dst, par, ctx, v) {
+            let kids;
+            if (src.shadowRoot) kids = src.shadowRoot.childNodes; else kids = src.childNodes;
+            for (const k of kids) {
+                const c = cloneNode(k, par, ctx, v);
+                if (c) dst.appendChild(c);
+            }
+        }
+
+        function cloneNode(n, par, ctx, v) {
+            if (n.nodeType === 3) {
+                const t = n.nodeValue;
+                if (!t) return null;
+                return document.createTextNode(t.replace(BAD_XML, ""));
+            }
+            if (n.nodeType !== 1) return null;
+            return cloneElement(n, par, ctx, v);
+        }
+
+        function cloneElement(el, par, ctx, v0) {
+            if (st.count > 12000 || Date.now() - t0 > 9000) { st.truncated = true; return null; }
+            const tag = el.tagName;
+            if (SKIP_TAGS.has(tag)) return null;
+            if (el.matches && el.matches(UI_SEL)) return null;
+            const v = el.ownerDocument.defaultView || v0;
+            let cs;
+            try { cs = v.getComputedStyle(el); } catch (e) { return null; }
+            const disp = cs.getPropertyValue("display");
+            if (disp === "none") return null;
+            st.count++;
+
+            const isHTML = el.namespaceURI === "http://www.w3.org/1999/xhtml";
+            const isSVG = el.namespaceURI === "http://www.w3.org/2000/svg";
+            const lname = el.localName;
+            const isRoot = el === rootEl;
+            const doc = document;
+            const fam = cs.getPropertyValue("font-family");
+            if (fam) fam.split(",").forEach(f => st.families.add(f.trim().replace(/^["']|["']$/g, "").toLowerCase()));
+
+            // slot: dùng nội dung được gán
+            if (lname === "slot" && isHTML) {
+                const wrap = doc.createElement("span");
+                wrap.setAttribute("style", "display:contents");
+                let assigned = [];
+                try { assigned = el.assignedNodes({ flatten: true }); } catch (e) {}
+                const list = assigned.length ? assigned : el.childNodes;
+                for (const k of list) { const c = cloneNode(k, par, ctx, v); if (c) wrap.appendChild(c); }
+                return wrap;
+            }
+
+            const rect = el.getBoundingClientRect();
+            const hasText = [...el.childNodes].some(c => c.nodeType === 3 && (c.nodeValue || "").trim());
+            const under = hasText ? bgUnder(el) : null;
+            const o = { isRoot, hasText, bgUnder: under };
+            if (isRoot) o.rootBox = true;
+            const isPositionedCtx = cs.getPropertyValue("position") !== "static";
+
+            // fixed -> absolute (tính toạ độ theo khối chứa gần nhất trong bản sao)
+            if (!isRoot && cs.getPropertyValue("position") === "fixed") {
+                o.fixedAbs = { left: Math.round(rect.left - ctx.rect.left), top: Math.round(rect.top - ctx.rect.top) };
+            }
+
+            // Khoá kích thước (border-box) cho phần tử khối để bố cục không lệch
+            const canSize = isHTML && !INLINE_DISPLAY.test(disp) && !TABLE_INNER.test(disp) && el instanceof (v.HTMLElement || HTMLElement);
+            if (canSize && !isRoot) {
+                let w = el.offsetWidth, h = el.offsetHeight;
+                const oy = cs.getPropertyValue("overflow-y"), ox = cs.getPropertyValue("overflow-x");
+                if (st.expand && (/(auto|scroll|hidden)/.test(oy) || /(auto|scroll|hidden)/.test(ox))) {
+                    if (el.scrollHeight > el.clientHeight + 2) { h = el.scrollHeight + (el.offsetHeight - el.clientHeight); o.expandOverflow = true; }
+                    if (el.scrollWidth > el.clientWidth + 2) { w = el.scrollWidth + (el.offsetWidth - el.clientWidth); o.expandOverflow = true; }
+                }
+                if (w > 0 || h > 0) o.size = { w, h };
+            }
+            if (isRoot) {
+                const w = isBodyRoot ? W : Math.max(rootEl.offsetWidth, 1);
+                o.size = { w, h: isBodyRoot ? 0 : H };
+                o.expandOverflow = true;
+            }
+            if (isSVG) { if (lname === "svg" && !ctx.inSvg) o.size = { w: Math.max(1, Math.round(rect.width)), h: Math.max(1, Math.round(rect.height)) }; else o.svgChild = true; }
+
+            // Ảnh nền (url) -> data URL (làm sau)
+            const bgi = cs.getPropertyValue("background-image");
+            const bgUrls = bgi && bgi !== "none" ? urlList(bgi) : [];
+
+            let clone;
+            // ---- phần tử thay thế ----
+            if (isHTML && lname === "img") {
+                clone = doc.createElement("img");
+                clone.setAttribute("alt", "");
+                const base = buildStyle(cs, par, o);
+                clone.setAttribute("style", base + (rect.width ? `;width:${Math.round(rect.width)}px;height:${Math.round(rect.height)}px` : ""));
+                st.tasks.push(imgToDataUrl(el).then(d => { if (d) clone.setAttribute("src", d); else { const s = el.currentSrc || el.src; if (s) clone.setAttribute("src", s); } }).catch(() => {}));
+                clone.setAttribute("data-gvh-img", "1");
+                return clone;
+            }
+            if (isHTML && (lname === "canvas" || lname === "video")) {
+                clone = doc.createElement("img");
+                clone.setAttribute("alt", "");
+                clone.setAttribute("style", buildStyle(cs, par, o) + `;width:${Math.max(1, Math.round(rect.width))}px;height:${Math.max(1, Math.round(rect.height))}px`);
+                clone.setAttribute("data-gvh-img", "1");
+                try {
+                    if (lname === "canvas") clone.setAttribute("src", el.toDataURL("image/png"));
+                    else if (el.videoWidth) clone.setAttribute("src", drawToDataUrl(el, el.videoWidth, el.videoHeight));
+                } catch (e) {}
+                return clone;
+            }
+            if (isHTML && lname === "iframe") {
+                const wrap = doc.createElement("div");
+                let fh = Math.max(1, Math.round(rect.height));
+                try { if (st.expand && el.contentDocument && el.contentDocument.documentElement) fh = Math.max(fh, el.contentDocument.documentElement.scrollHeight + 4); } catch (e) {}
+                wrap.setAttribute("style", buildStyle(cs, par, Object.assign({}, o, { size: { w: Math.max(1, Math.round(rect.width)), h: fh } })) + ";overflow:hidden" + (disp === "inline" ? ";display:inline-block" : ""));
+                wrap.setAttribute("data-gvh-h", String(fh));
+                if (fh > Math.round(rect.height)) st.grew.push(wrap);
+                markBox(wrap, cs);
+                let inner = null;
+                try { inner = el.contentDocument && el.contentDocument.body ? el.contentDocument : null; } catch (e) { inner = null; }
+                if (inner) {
+                    const b = inner.body, iv = inner.defaultView;
+                    const holder = doc.createElement("div");
+                    holder.setAttribute("style", "all:unset;display:block;position:relative");
+                    const ictx = { rect: b.getBoundingClientRect() };
+                    const bc = cloneElement(b, { cs, disp }, ictx, iv);
+                    if (bc) { holder.appendChild(bc); wrap.appendChild(holder); }
+                } else {
+                    const ans = frameAns.get(el);
+                    if (ans && ans.dataUrl) {
+                        const im = doc.createElement("img");
+                        im.setAttribute("src", ans.dataUrl);
+                        im.setAttribute("style", `all:unset;display:block;width:${Math.round(rect.width)}px;height:auto`);
+                        im.setAttribute("alt", "");
+                        wrap.appendChild(im);
+                    }
+                    st.frames.push({ el, answered: !!(ans && ans.dataUrl), text: ans && ans.text || "" });
+                }
+                return wrap;
+            }
+            if (isHTML && (lname === "input" || lname === "textarea" || lname === "select" || lname === "button")) {
+                clone = doc.createElement("div");
+                let label = "";
+                const type = (el.type || "").toLowerCase();
+                if (lname === "input" && (type === "checkbox" || type === "radio")) {
+                    label = type === "checkbox" ? (el.checked ? "☑" : "☐") : (el.checked ? "◉" : "○");
+                } else if (lname === "select") {
+                    label = el.selectedOptions && el.selectedOptions[0] ? el.selectedOptions[0].text : "";
+                } else if (lname === "button") {
+                    label = null;
+                } else if (!/^(hidden|submit|reset|image|file)$/.test(type)) {
+                    label = el.value || el.placeholder || "";
+                }
+                if (/^hidden$/.test(type)) return null;
+                clone.setAttribute("style", buildStyle(cs, par, o));
+                clone.setAttribute("data-gvh-input", "1");
+                markBox(clone, cs);
+                if (label === null) cloneChildren(el, clone, { cs, disp }, { rect: isPositionedCtx ? rect : ctx.rect }, v);
+                else clone.appendChild(doc.createTextNode(String(label).replace(BAD_XML, "")));
+                return clone;
+            }
+
+            // ---- phần tử thường ----
+            if (isHTML) {
+                const t = safeTag(el);
+                clone = doc.createElement(t || BLOCK_TAG_FALLBACK);
+                if (lname === "td" || lname === "th") {
+                    if (el.colSpan > 1) clone.setAttribute("colspan", el.colSpan);
+                    if (el.rowSpan > 1) clone.setAttribute("rowspan", el.rowSpan);
+                }
+                if (lname === "ol" && el.start && el.start !== 1) clone.setAttribute("start", el.start);
+                if (lname === "li" && cs.getPropertyValue("display") === "list-item") clone.setAttribute("value", String(el.value));
+            } else {
+                clone = doc.createElementNS(el.namespaceURI, el.localName);
+                for (const a of el.attributes) {
+                    if (/^on/i.test(a.name) || a.name === "style" || a.name === "class" || a.name === "id") continue;
+                    try { clone.setAttributeNS(a.namespaceURI, a.name, a.value); } catch (e) {}
+                }
+                if (isSVG && lname === "svg") {
+                    if (!clone.getAttribute("width")) clone.setAttribute("width", Math.max(1, Math.round(rect.width)));
+                    if (!clone.getAttribute("height")) clone.setAttribute("height", Math.max(1, Math.round(rect.height)));
+                }
+                if (isSVG && lname === "use") {
+                    const href = el.getAttribute("href") || el.getAttribute("xlink:href") || "";
+                    if (href.charAt(0) === "#") {
+                        const ref = el.ownerDocument.getElementById(href.slice(1));
+                        if (ref) {
+                            const g = el.ownerDocument.createElementNS("http://www.w3.org/2000/svg", "g");
+                            for (const k of ref.childNodes) { const c = cloneNode(k, { cs, disp }, ctx, v); if (c) g.appendChild(c); }
+                            clone.appendChild(g);
+                            clone.removeAttribute("href"); clone.removeAttribute("xlink:href");
+                        }
+                    }
+                }
+            }
+            if (st.mainEl && el === st.mainEl) clone.setAttribute("data-gvh-main", "1");
+            try { if (el.matches(SKIP_BOUNDS)) clone.setAttribute("data-gvh-skip", "1"); } catch (e) {}
+            if (isRoot) clone.setAttribute("data-gvh-root", "1");
+            else if (!o.svgChild) markBox(clone, cs);
+
+            if (bgUrls.length) {
+                st.tasks.push((async () => {
+                    let val = bgi;
+                    for (const u of bgUrls) {
+                        let d = null;
+                        try { d = await urlToImageDataUrl(new URL(u.url, el.ownerDocument.baseURI).href); } catch (e) {}
+                        val = val.replace(u.full, d ? `url("${d}")` : "none");
+                    }
+                    clone.setAttribute("style", buildStyle(cs, par, Object.assign({}, o, { bgImage: val })));
+                })().catch(() => {}));
+            }
+            clone.setAttribute("style", buildStyle(cs, par, o));
+            if (o.size && o.size.h) clone.setAttribute("data-gvh-h", String(o.size.h));
+            if (o.expandOverflow && !isRoot) st.grew.push(clone);
+
+            const selfPar = { cs, disp };
+            const selfCtx = { rect: (isPositionedCtx || isRoot) ? rect : ctx.rect, inSvg: ctx.inSvg || isSVG };
+            const b = pseudoNode(el, "::before", cs, selfPar, v);
+            if (b) clone.appendChild(b);
+            cloneChildren(el, clone, selfPar, selfCtx, v);
+            const a = pseudoNode(el, "::after", cs, selfPar, v);
+            if (a) clone.appendChild(a);
+            return clone;
+        }
+
+        const rootClone = cloneElement(rootEl, null, { rect: rootRect }, view);
+        if (!rootClone) throw new Error("không dựng được bản sao");
+        // Khung cha của phần tử đã nới rộng phải được phép giãn theo (min-height thay vì height cố định)
+        st.grew.forEach(c => {
+            for (let a = c.parentElement; a; a = a.parentElement) {
+                const h = a.getAttribute && a.getAttribute("data-gvh-h");
+                if (!h || a.getAttribute("data-gvh-grow")) continue;
+                const css = a.getAttribute("style") || "";
+                a.setAttribute("style", css.replace(/(^|;)height:[\d.]+px/, `$1min-height:${h}px;height:auto`));
+                a.setAttribute("data-gvh-grow", "1");
+            }
+        });
+        // Ảnh / nền / khung chờ nạp xong (tối đa 10 giây)
+        await Promise.race([Promise.all(st.tasks), sleep(10000)]);
+
+        const wrap = document.createElement("div");
+        wrap.setAttribute("data-gvh-snap", "1");
+        wrap.setAttribute("style", `position:fixed;left:-100000px;top:0;width:${W}px;overflow:visible;pointer-events:none;z-index:-1;`);
+        const styleEl = document.createElement("style");
+        styleEl.textContent = "[data-gvh-snap] *::before,[data-gvh-snap] *::after{content:none!important}[data-gvh-snap] *{animation:none!important;transition:none!important}";
+        wrap.appendChild(styleEl);
+        wrap.appendChild(rootClone);
+        document.body.appendChild(wrap);
+        await sleep(50);
+        const rr = rootClone.getBoundingClientRect();
+        const snap = {
+            wrap, root: rootClone, st,
+            W: Math.max(1, Math.ceil(Math.max(rr.width, W))), H: Math.max(1, Math.ceil(rr.height)),
+            families: st.families, truncated: st.truncated, frames: st.frames, isBodyRoot,
+            cleanup() { try { wrap.remove(); } catch (e) {} }
+        };
+        wrap.style.height = snap.H + "px";
+        return snap;
+    }
+
+    // Vùng chứa nội dung THẬT trong bản sao (toạ độ so với bản sao)
+    function contentBoundsIn(snap) {
+        const base = snap.wrap.querySelector("[data-gvh-main]") || snap.root;
+        const wr = snap.wrap.getBoundingClientRect();
+        let L = Infinity, T = Infinity, R = -Infinity, B = -Infinity, n = 0;
+        const add = r => {
+            if (!r || r.width < 1 || r.height < 1) return;
+            L = Math.min(L, r.left - wr.left); T = Math.min(T, r.top - wr.top);
+            R = Math.max(R, r.right - wr.left); B = Math.max(B, r.bottom - wr.top); n++;
+        };
+        const skip = el => el && el.closest && el.closest("[data-gvh-skip]");
+        const w = document.createTreeWalker(base, NodeFilter.SHOW_TEXT, {
+            acceptNode: x => ((x.nodeValue || "").trim() && x.parentElement && !skip(x.parentElement)) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT
+        });
+        const rg = document.createRange();
+        let t, guard = 0;
+        while ((t = w.nextNode()) && guard++ < 6000) { try { rg.selectNodeContents(t); add(rg.getBoundingClientRect()); } catch (e) {} }
+        base.querySelectorAll("img[data-gvh-img], svg, [data-gvh-input]").forEach(el => {
+            if (skip(el)) return;
+            const r = el.getBoundingClientRect();
+            if (r.width < 16 || r.height < 12) return;
+            add(r);
+        });
+        // Các khung có viền/nền (ô đáp án, thẻ...) cũng thuộc nội dung -> không bị cắt mất viền
+        const br = base.getBoundingClientRect(), baseArea = Math.max(1, br.width * br.height);
+        base.querySelectorAll("[data-gvh-box]").forEach(el => {
+            if (el === base || skip(el)) return;
+            const r = el.getBoundingClientRect();
+            if (r.width < 20 || r.height < 14 || r.width * r.height > baseArea * 0.9) return;
+            if (!(el.textContent || "").trim() && !el.querySelector("img,svg")) return;
+            add(r);
+        });
+        return n ? { L, T, R, B } : null;
+    }
+
+    function cropCanvas(cv, b, scale, pad = 18) {
+        try {
+            const x = Math.max(0, Math.floor((b.L - pad) * scale)), y = Math.max(0, Math.floor((b.T - pad) * scale));
+            const w = Math.min(cv.width - x, Math.ceil((b.R - b.L + pad * 2) * scale));
+            const h = Math.min(cv.height - y, Math.ceil((b.B - b.T + pad * 2) * scale));
+            if (w < 80 * scale || h < 60 * scale) return cv;
+            if (w * h > cv.width * cv.height * 0.94) return cv;
+            const c = document.createElement("canvas"); c.width = w; c.height = h;
+            c.getContext("2d").drawImage(cv, x, y, w, h, 0, 0, w, h);
+            if (quality(c).ok === false && quality(cv).ok) return cv;
+            return c;
+        } catch (e) { return cv; }
+    }
+
+    // ---------- Nhúng font (@font-face) để chữ/công thức không bị đổi font khi vẽ SVG ----------
+    const fontDataCache = new Map();
+    function walkRules(list, base, out, depth = 0) {
+        if (depth > 4) return;
+        for (const r of list) {
+            try {
+                if (r.type === 5) out.push({ css: r.cssText, base });
+                else if (r.type === 3 && r.styleSheet) { let l = null; try { l = r.styleSheet.cssRules; } catch (e) {} if (l) walkRules(l, r.styleSheet.href || base, out, depth + 1); }
+                else if (r.cssRules) walkRules(r.cssRules, base, out, depth + 1);
+            } catch (e) {}
+        }
+    }
+    async function collectFontCss(families) {
+        const rules = [], pending = [];
+        for (const sh of document.styleSheets) {
+            let list = null;
+            try { list = sh.cssRules; } catch (e) { list = null; }
+            if (list) walkRules(list, sh.href || location.href, rules);
+            else if (sh.href) pending.push(gmText(sh.href).then(t => {
+                (t.match(/@font-face\s*\{[^}]*\}/g) || []).forEach(css => rules.push({ css, base: sh.href }));
+            }).catch(() => {}));
+        }
+        await Promise.all(pending);
+        let budget = 9 * 1024 * 1024, files = 0;
+        const parts = [];
+        await Promise.all(rules.map(async r => {
+            const fm = /font-family\s*:\s*([^;}]+)/i.exec(r.css);
+            if (!fm) return;
+            const fam = fm[1].trim().replace(/^["']|["']$/g, "").toLowerCase();
+            if (!families.has(fam)) return;
+            const sm = /src\s*:\s*([^;}]+(?:\([^)]*\)[^;}]*)*)/i.exec(r.css);
+            if (!sm) return;
+            const entries = sm[1].split(/,(?![^(]*\))/).map(s => s.trim());
+            const pick = entries.find(e => /woff2/i.test(e)) || entries.find(e => /woff/i.test(e)) || entries.find(e => /truetype|opentype|ttf|otf/i.test(e)) || entries[0];
+            const um = /url\(\s*(['"]?)(.*?)\1\s*\)/.exec(pick || "");
+            if (!um) return;
+            let abs;
+            try { abs = new URL(um[2], r.base).href; } catch (e) { return; }
+            if (files >= 40) return;
+            files++;
+            let data = fontDataCache.get(abs);
+            if (!data) {
+                try { data = await blobToDataUrl(await gmBlob(abs, 15000)); fontDataCache.set(abs, data); } catch (e) { return; }
+            }
+            if (data.length > budget) return;
+            budget -= data.length;
+            const desc = ["font-weight", "font-style", "font-stretch", "unicode-range"].map(k => {
+                const m = new RegExp(k + "\\s*:\\s*([^;}]+)", "i").exec(r.css); return m ? `${k}:${m[1].trim()};` : "";
+            }).join("");
+            const fmt = /format\(\s*(['"]?)(.*?)\1\s*\)/i.exec(pick);
+            parts.push(`@font-face{font-family:"${fam.replace(/"/g, "")}";${desc}src:url("${data}")${fmt ? ` format("${fmt[2]}")` : ""};}`);
+        }));
+        return parts.join("\n");
+    }
+
+    // ---------- Trình vẽ: SVG foreignObject (dùng chính trình duyệt, không cần html2canvas) ----------
+    function pickScale(W, H, max = 2) {
+        let s = max;
+        s = Math.min(s, 9000 / W, 12000 / H, Math.sqrt(26e6 / (W * H)));
+        return Math.max(0.25, s);
+    }
+    async function renderSvg(snap, scale, bgCss) {
+        const xml = new XMLSerializer().serializeToString(snap.root).replace(BAD_XML, "");
+        let fontCss = "";
+        try { fontCss = await withTimeout(collectFontCss(snap.families), 12000, "tải font"); } catch (e) {}
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${snap.W}" height="${snap.H}" viewBox="0 0 ${snap.W} ${snap.H}"><style><![CDATA[${fontCss}\n*::before,*::after{content:none!important}]]></style><foreignObject x="0" y="0" width="${snap.W}" height="${snap.H}">${xml}</foreignObject></svg>`;
+        const url = await blobToDataUrl(new Blob([svg], { type: "image/svg+xml;charset=utf-8" }));
+        const img = new Image();
+        img.decoding = "sync";
+        await withTimeout(new Promise((res, rej) => { img.onload = () => res(); img.onerror = () => rej(new Error("SVG không nạp được")); img.src = url; }), 20000, "nạp SVG");
+        try { if (img.decode) await img.decode(); } catch (e) {}
+        const c = document.createElement("canvas");
+        c.width = Math.max(1, Math.round(snap.W * scale)); c.height = Math.max(1, Math.round(snap.H * scale));
+        const g = c.getContext("2d");
+        g.fillStyle = bgCss; g.fillRect(0, 0, c.width, c.height);
+        g.drawImage(img, 0, 0, c.width, c.height);
+        return c;
+    }
+    async function renderH2C(snap, scale, bgCss) {
+        if (typeof html2canvas === "undefined") throw new Error("html2canvas chưa tải");
+        return html2canvas(snap.wrap, {
+            useCORS: true, allowTaint: false, logging: false, backgroundColor: bgCss, scale,
+            width: snap.W, height: snap.H, windowWidth: Math.max(snap.W, window.innerWidth), windowHeight: Math.max(snap.H, window.innerHeight),
+            scrollX: 0, scrollY: 0,
+            onclone: d => {
+                const w = d.querySelector("[data-gvh-snap]");
+                if (w) { w.style.setProperty("position", "absolute"); w.style.setProperty("left", "0px"); w.style.setProperty("top", "0px"); }
+            }
+        });
+    }
+    // Cách cũ (chụp thẳng trang thật) — dùng khi bản sao thất bại
+    async function renderLive(node, fo, bgCss, full) {
+        if (typeof html2canvas === "undefined") throw new Error("html2canvas chưa tải");
+        const isRoot = node === document.body || node === document.documentElement;
+        const W = isRoot ? Math.max(document.documentElement.scrollWidth, document.body.scrollWidth, window.innerWidth) : Math.ceil(node.getBoundingClientRect().width);
+        const H = isRoot ? Math.max(document.documentElement.scrollHeight, document.body.scrollHeight, window.innerHeight) : Math.ceil(node.getBoundingClientRect().height);
+        const scale = pickScale(W, H, 1.6);
+        const opts = {
+            useCORS: true, allowTaint: false, logging: false, backgroundColor: bgCss, foreignObjectRendering: fo, scale,
+            ignoreElements: el => el.id === "gvh-panel" || el.id === "gvh-button" || el.id === "gvh-lock-screen",
+            onclone: d => {
+                try {
+                    const s = d.createElement("style");
+                    s.textContent = "*,*::before,*::after{animation:none!important;transition:none!important;backdrop-filter:none!important;mix-blend-mode:normal!important}";
+                    d.head.appendChild(s);
+                    const win = d.defaultView;
+                    if (!win) return;
+                    const els = d.querySelectorAll("body *");
+                    for (let i = 0; i < els.length && i < 3000; i++) {
+                        const e = els[i], cs = win.getComputedStyle(e);
+                        for (const p of ["color", "background-color", "border-top-color", "border-right-color", "border-bottom-color", "border-left-color", "outline-color", "text-decoration-color", "fill", "stroke"]) {
+                            const val = cs.getPropertyValue(p);
+                            if (val && COLOR_FN_TEST.test(val)) e.style.setProperty(p, toRgb(val), "important");
+                        }
+                        const bi = cs.getPropertyValue("background-image");
+                        if (bi && COLOR_FN_TEST.test(bi)) e.style.setProperty("background-image", fixColors(bi), "important");
+                        const bsh = cs.getPropertyValue("box-shadow");
+                        if (bsh && COLOR_FN_TEST.test(bsh)) e.style.setProperty("box-shadow", fixColors(bsh), "important");
+                        const clip = cs.webkitBackgroundClip || cs.backgroundClip;
+                        const fill = parseRgb(cs.webkitTextFillColor);
+                        if (clip === "text" || (fill && fill[3] === 0 && (e.textContent || "").trim())) {
+                            e.style.setProperty("background", "none", "important");
+                            e.style.setProperty("-webkit-text-fill-color", "#111827", "important");
+                            e.style.setProperty("color", "#111827", "important");
+                        }
+                    }
+                } catch (e) {}
+            }
+        };
+        if (isRoot && full) Object.assign(opts, { scrollX: 0, scrollY: 0, windowWidth: W, windowHeight: H, width: W, height: H, x: 0, y: 0 });
+        return html2canvas(isRoot ? document.documentElement : node, opts);
+    }
+
+    // ---------- Bộ điều phối: thử lần lượt nhiều cách, ảnh nào đạt thì dùng ----------
+    async function capture(target, o = {}) {
+        const onStatus = o.onStatus || (() => {});
+        const diag = [];
+        const root = target || document.body;
+        const full = !!o.full;
+        const bgC = pageBg(root === document.documentElement ? document.body : root);
+        const bgCss = cssRgb(bgC);
+        let snap = null;
+        try {
+            onStatus("🧩 Đang dựng bản sao nội dung (nhúng ảnh, font, màu)...");
+            snap = await withTimeout(buildSnapshot(root, { expand: full || !!o.expand, mainEl: o.mainEl, bridge: o.bridge }), 22000, "dựng bản sao");
+        } catch (e) { diag.push("bản sao: " + (e && e.message || e)); }
+
+        const tries = [];
+        if (snap) {
+            const scale = pickScale(snap.W, snap.H, o.maxScale || 2);
+            tries.push(["SVG trình duyệt", () => renderSvg(snap, scale, bgCss), true, scale]);
+            tries.push(["html2canvas + bản sao", () => renderH2C(snap, scale, bgCss), true, scale]);
+            tries.push(["SVG nền đảo màu", () => renderSvg(snap, scale, cssRgb(invertBg(bgC))), true, scale]);
+        }
+        tries.push(["html2canvas trực tiếp", () => renderLive(root, false, bgCss, full), false]);
+        tries.push(["foreignObject trực tiếp", () => renderLive(root, true, bgCss, full), false]);
+        tries.push(["trực tiếp nền đảo màu", () => renderLive(root, false, cssRgb(invertBg(bgC)), full), false]);
+
+        try {
+            for (let i = 0; i < tries.length; i++) {
+                const [label, fn, fromSnap, scale] = tries[i];
+                try {
+                    if (i > 0) onStatus(`🔁 Cách ${i} chưa đạt, thử: ${label}...`);
+                    let cv = await withTimeout(fn(), 45000, label);
+                    const q = quality(cv);
+                    if (!q.ok) { diag.push(label + ": " + q.reason); continue; }
+                    if (fromSnap && full && o.crop !== false) {
+                        const b = contentBoundsIn(snap);
+                        if (b) cv = cropCanvas(cv, b, scale);
+                    }
+                    return { canvas: cv, method: label, diag, frames: snap ? snap.frames : [], truncated: snap ? snap.truncated : false };
+                } catch (e) {
+                    diag.push(label + ": " + (e && e.message || e));
+                }
+            }
+        } finally { if (snap) snap.cleanup(); }
+        const err = new Error("Mọi cách chụp đều thất bại — " + diag.join(" | "));
+        err.diag = diag;
+        throw err;
+    }
+
+    // ---------- Lấy ảnh TRỰC TIẾP trong đề (không cần chụp màn hình) ----------
+    function flattenOnBg(canvas) {
+        const c = document.createElement("canvas"); c.width = canvas.width; c.height = canvas.height;
+        const g = c.getContext("2d");
+        let bright = 0, n = 0;
+        try {
+            const s = document.createElement("canvas"); s.width = Math.min(64, c.width); s.height = Math.min(64, c.height);
+            const sg = s.getContext("2d", { willReadFrequently: true }); sg.drawImage(canvas, 0, 0, s.width, s.height);
+            const d = sg.getImageData(0, 0, s.width, s.height).data;
+            for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 40) { bright += (0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]) / 255; n++; }
+        } catch (e) {}
+        const dark = n > 20 && bright / n > 0.75;
+        g.fillStyle = dark ? "#0f172a" : "#ffffff"; g.fillRect(0, 0, c.width, c.height);
+        g.drawImage(canvas, 0, 0);
+        return c;
+    }
+    function dataUrlToImage(url) {
+        return new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error("giải mã ảnh lỗi")); im.src = url; });
+    }
+    async function toGeminiImage(dataUrl, maxSide = 1800) {
+        const im = await dataUrlToImage(dataUrl);
+        const w0 = im.naturalWidth || im.width || 300, h0 = im.naturalHeight || im.height || 150;
+        // ảnh quá nhỏ (công thức bé): phóng lên cho dễ đọc
+        const up = Math.max(w0, h0) < 500 ? Math.min(3, 700 / Math.max(w0, h0)) : 1;
+        const k = Math.max(w0, h0) > maxSide ? maxSide / Math.max(w0, h0) : up;
+        const c = document.createElement("canvas");
+        c.width = Math.max(1, Math.round(w0 * k)); c.height = Math.max(1, Math.round(h0 * k));
+        c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
+        const f = flattenOnBg(c);
+        return { data: f.toDataURL("image/png").split(",")[1], mime_type: "image/png", w: f.width, h: f.height };
+    }
+    // Danh sách ảnh nội dung trong vùng đề -> [{label, data, mime_type}]
+    async function collectImages(root, o = {}) {
+        const max = o.max || 8, skipRe = o.skip || /icon|logo|avatar|sprite|emoji|button|loading|spinner|badge|banner|star|medal|coin|crown/i;
+        const base = root || document.body;
+        const list = [];
+        const vis = el => { const r = el.getBoundingClientRect(); const cs = getComputedStyle(el); return r.width >= 24 && r.height >= 16 && cs.display !== "none" && cs.visibility !== "hidden" && parseFloat(cs.opacity) > 0.05; };
+        base.querySelectorAll("img, canvas, svg").forEach(el => {
+            if (el.closest(UI_SEL)) return;
+            if (el.tagName === "svg" || el.tagName === "SVG") { if (el.closest("svg") !== el) return; const r = el.getBoundingClientRect(); if (r.width < 80 || r.height < 50) return; }
+            if (el.tagName === "IMG" && skipRe.test(el.currentSrc || el.src || "")) return;
+            if (el.tagName === "CANVAS") { const r = el.getBoundingClientRect(); if (r.width < 60 || r.height < 40) return; }
+            if (!vis(el)) return;
+            list.push(el);
+        });
+        const out = [];
+        for (const el of list.slice(0, max * 2)) {
+            if (out.length >= max) break;
+            try {
+                let url = null;
+                const t = el.tagName.toLowerCase();
+                if (t === "img") url = await imgToDataUrl(el);
+                else if (t === "canvas") { try { url = el.toDataURL("image/png"); } catch (e) { url = null; } }
+                if (!url && (t === "svg" || t === "canvas" || t === "img")) {
+                    // dựng lại phần tử bằng bản sao + SVG
+                    const sn = await buildSnapshot(el, { lazy: false, bridge: false, expand: false });
+                    try { const cv = await renderSvg(sn, 2, cssRgb(pageBg(el))); url = cv.toDataURL("image/png"); } finally { sn.cleanup(); }
+                }
+                if (!url) continue;
+                const gi = await toGeminiImage(url, o.maxSide || 1600);
+                out.push({ label: `Ảnh ${out.length + 1} (${t})`, data: gi.data, mime_type: gi.mime_type, w: gi.w, h: gi.h });
+            } catch (e) { console.warn("[gvh] bỏ qua ảnh:", e); }
+        }
+        return out;
+    }
+
+    // Ảnh dựng lại từ chữ + hình (luôn có nội dung, dùng khi mọi cách chụp đều thất bại)
+    async function composeFallback(text, images, width = 1400) {
+        const pad = 32, fs = 28, lh = 40;
+        const meas = document.createElement("canvas").getContext("2d");
+        meas.font = `${fs}px sans-serif`;
+        const lines = [];
+        String(text || "").split(/\n/).forEach(par => {
+            let cur = "";
+            par.split(/(\s+)/).forEach(w => {
+                if (meas.measureText(cur + w).width > width - pad * 2 && cur.trim()) { lines.push(cur.trim()); cur = w.trimStart(); } else cur += w;
+            });
+            lines.push(cur.trim());
+        });
+        const loaded = [];
+        for (const im of images || []) { try { loaded.push(await dataUrlToImage(`data:${im.mime_type};base64,${im.data}`)); } catch (e) {} }
+        let h = pad * 2 + lines.length * lh;
+        const sized = loaded.map(im => { const k = Math.min(1, (width - pad * 2) / (im.naturalWidth || 1)); return { im, w: Math.round(im.naturalWidth * k), h: Math.round(im.naturalHeight * k) }; });
+        sized.forEach(s => { h += s.h + 20; });
+        const c = document.createElement("canvas"); c.width = width; c.height = Math.min(16000, Math.max(120, h));
+        const g = c.getContext("2d");
+        g.fillStyle = "#ffffff"; g.fillRect(0, 0, c.width, c.height);
+        g.fillStyle = "#111827"; g.font = `${fs}px sans-serif`; g.textBaseline = "top";
+        let y = pad;
+        lines.forEach(l => { g.fillText(l, pad, y); y += lh; });
+        sized.forEach(s => { g.drawImage(s.im, pad, y, s.w, s.h); y += s.h + 20; });
+        return c;
+    }
+
+    // Cắt ảnh dài thành các lát (có chồng lấn) để chữ vẫn nét khi OCR
+    function tileCanvas(cv, o = {}) {
+        const maxRatio = o.maxRatio || 2.4;
+        if (!(cv.height > cv.width * maxRatio && cv.height > 2200)) return [cv];
+        const sliceH = Math.max(1400, Math.round(cv.width * 1.6)), overlap = 120;
+        const out = [];
+        for (let y = 0; y < cv.height && out.length < 8; y += sliceH - overlap) {
+            const h = Math.min(sliceH, cv.height - y);
+            const c = document.createElement("canvas"); c.width = cv.width; c.height = h;
+            c.getContext("2d").drawImage(cv, 0, y, cv.width, h, 0, 0, cv.width, h);
+            out.push(c);
+            if (y + h >= cv.height) break;
+        }
+        return out;
+    }
+    function mergeTiles(parts) {
+        const norm = s => s.replace(/\s+/g, " ").trim().toLowerCase();
+        let acc = [];
+        parts.forEach((p, i) => {
+            let lines = String(p || "").split("\n");
+            if (i > 0 && acc.length) {
+                const tail = acc.slice(-8).map(norm);
+                let cut = 0;
+                for (let k = 0; k < Math.min(8, lines.length); k++) {
+                    const ln = norm(lines[k]);
+                    if (ln && tail.includes(ln)) cut = k + 1;
+                }
+                lines = lines.slice(cut);
+            }
+            acc = acc.concat(lines);
+        });
+        return acc.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+    }
+
+    // ---------- Khung con: trả lời yêu cầu từ trang cha (chỉ đúng tên miền Vio/OLM) ----------
+    if (window.top !== window.self) {
+        window.addEventListener("message", async ev => {
+            const d = ev.data;
+            if (!d || !d.gvhReq || ev.source !== window.parent) return;
+            let host = "";
+            try { host = new URL(ev.origin).hostname; } catch (e) { return; }
+            if (!ALLOWED_PARENT.test(host)) return;
+            const res = { gvhRes: d.gvhReq, ok: false, text: "", dataUrl: "", w: 0, h: 0 };
+            try {
+                res.text = (document.body.innerText || "").slice(0, 8000);
+                if (d.want === "snap" || d.want === "both") {
+                    const r = await capture(document.body, { full: true, bridge: false, maxScale: 1.5, crop: false });
+                    res.dataUrl = r.canvas.toDataURL("image/png"); res.w = r.canvas.width; res.h = r.canvas.height; res.ok = true;
+                }
+            } catch (e) { res.err = String(e && e.message || e); }
+            try { ev.source.postMessage(res, ev.origin); } catch (e) {}
+        });
+    }
+
+    return { capture, collectImages, composeFallback, tileCanvas, mergeTiles, quality, inkRatio, crossFrames, askFrames, toGeminiImage, buildSnapshot, renderSvg, pageBg, cssRgb };
+})();
+
 (function () {
     "use strict";
 
@@ -33,7 +1114,7 @@
     const MASTER_HASH = "112da6872bacd59423b535f3a1e55c7530330cfdcdb16745ed6a7a5b12c95cf4";
 
     // ===== PHIÊN BẢN & CẬP NHẬT TỪ XA =====
-    const FALLBACK_VERSION = "13.6";
+    const FALLBACK_VERSION = "13.9";
     const CURRENT_VERSION = (typeof GM_info !== "undefined" && GM_info.script && GM_info.script.version) || FALLBACK_VERSION;
     // Link tải bản mới (đặt cố định trong script, KHÔNG lấy từ Firebase để tránh bị kẻ xấu đổi link).
     const UPDATE_URL = "https://github.com/zzbinzee06-dev/hack-vioedu/raw/refs/heads/main/hack.user.js";
@@ -121,6 +1202,86 @@
 
     let API_KEY = store.get("gvh_api_key", "");
     let MODEL = store.get("gvh_model", "gemini-3.5-flash-lite");
+    // ===== v13.9: xKiro (cổng AI chuẩn OpenAI) — CHỈ dùng model MIỄN PHÍ =====
+    const XKIRO_BASE = "https://api.xkiro.com/v1";
+    const XKIRO_DEFAULT_KEY = "sk-xt-1cd9b39fba07955d23fcff981e0c72eb6a49cc16e89e4e2e";   // key mặc định (mỗi người có thể nhập key riêng ở tab 🔑 API Key)
+    const XK_DEFAULT_MODELS = ["qwen/qwen3.7-flash:free", "stealth/ox-alpha-free"];
+    const isXk = m => typeof m === "string" && m.indexOf("xkiro:") === 0;
+    const xkId = m => String(m).slice(6);
+    const isFreeXk = id => /free/i.test(String(id || ""));                                   // chỉ model có chữ "free"
+    const xkKey = () => String(store.get("gvh_xk_key", "") || XKIRO_DEFAULT_KEY || "").trim();
+    const xkReady = () => !!xkKey();
+    const xkFallbackOn = () => store.get("gvh_xk_fallback", "1") !== "0";
+    const xkPrefModel = () => { const m = store.get("gvh_xk_pref", XK_DEFAULT_MODELS[0]); return isFreeXk(m) ? m : XK_DEFAULT_MODELS[0]; };
+    const hasAIKey = () => !!API_KEY || xkReady();
+    function xkStoredModels() { try { const l = JSON.parse(store.get("gvh_xk_models", "[]")); return Array.isArray(l) ? l : []; } catch (e) { return []; } }
+
+    function requestXkiro(prompt, image, id, onRetry, opts = {}) {
+        return new Promise((resolve, reject) => {
+            if (!isFreeXk(id)) { reject(new Error("Chỉ cho phép model MIỄN PHÍ của xKiro (tên model có chữ 'free').")); return; }
+            const key = xkKey();
+            if (!key) { reject(new Error("Chưa có xKiro API Key.")); return; }
+            const parts = opts.parts ? opts.parts.slice() : [{ text: prompt }];
+            const imgList = opts.parts ? [] : (opts.images || (image ? [image] : []));
+            imgList.forEach(im => { if (im && im.data && im.mime_type) parts.push({ inline_data: { mime_type: im.mime_type, data: im.data } }); });
+            const content = []; let hasImg = false;
+            parts.forEach(p => {
+                if (p.text) content.push({ type: "text", text: p.text });
+                else if (p.inline_data && p.inline_data.data) { hasImg = true; content.push({ type: "image_url", image_url: { url: `data:${p.inline_data.mime_type};base64,${p.inline_data.data}` } }); }
+            });
+            const sys = opts.system || SOLVER_SYSTEM;
+            const send = (withImages) => new Promise((res, rej) => {
+                const c = withImages ? content : content.filter(x => x.type === "text");
+                const body = { model: id, max_tokens: 4096, messages: [{ role: "system", content: sys }, { role: "user", content: (c.length === 1 && c[0].type === "text") ? c[0].text : c }] };
+                if (opts.temperature !== undefined) body.temperature = opts.temperature;
+                gmx({
+                    method: "POST", url: XKIRO_BASE + "/chat/completions",
+                    headers: { "Content-Type": "application/json", "Authorization": "Bearer " + key },
+                    data: JSON.stringify(body), timeout: 90000,
+                    onload(r) {
+                        let data;
+                        try { data = JSON.parse(r.responseText); } catch (e) { const er = new Error("Phản hồi xKiro không đọc được (HTTP " + r.status + ")."); er.status = r.status; if (r.status >= 500) er.overloaded = true; rej(er); return; }
+                        if (r.status < 200 || r.status >= 300) {
+                            const msg = (data && data.error && (data.error.message || data.error)) || (data && data.message) || ("Lỗi HTTP " + r.status);
+                            let er;
+                            if (r.status === 401 || r.status === 403) er = new Error("xKiro API Key sai hoặc hết hạn.");
+                            else if (r.status === 429) er = new Error("xKiro đã hết lượt / bị giới hạn tốc độ, thử lại sau.");
+                            else er = new Error("xKiro: " + String(msg).slice(0, 200));
+                            er.status = r.status;
+                            if (r.status >= 500) er.overloaded = true;
+                            rej(er); return;
+                        }
+                        let text = data && data.choices && data.choices[0] && data.choices[0].message ? data.choices[0].message.content : "";
+                        if (Array.isArray(text)) text = text.map(x => (x && x.text) || "").join("");
+                        text = String(text || "").replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
+                        if (!text) { const er = new Error("xKiro trả về nội dung trống."); er.overloaded = true; rej(er); return; }
+                        res({ candidates: [{ content: { parts: [{ text }] } }], _provider: "xkiro", _model: id });
+                    },
+                    onerror() { const e = new Error("Lỗi mạng kết nối xKiro."); e.overloaded = true; rej(e); },
+                    ontimeout() { const e = new Error("xKiro phản hồi quá lâu."); e.overloaded = true; rej(e); }
+                }, { retries: 2, baseDelay: 1500, timeout: 90000, onRetry });
+            });
+            (async () => {
+                try { return await send(true); }
+                catch (e) {
+                    // model free thường không đọc được ảnh: bỏ ảnh, giữ chữ (trừ khi đang OCR vì khi đó ảnh là tất cả)
+                    if (hasImg && (e.status === 400 || e.status === 415 || e.status === 422) && opts.system !== OCR_SYSTEM) return await send(false);
+                    throw e;
+                }
+            })().then(resolve, reject);
+        });
+    }
+
+    function xkRebuildOptions() {
+        const g = document.getElementById("gvh-xk-group"), sel = document.getElementById("gvh-model");
+        if (!g || !sel) return;
+        const cur = sel.value;
+        const ids = [...new Set(XK_DEFAULT_MODELS.concat(xkStoredModels()))].filter(isFreeXk);
+        while (g.firstChild) g.removeChild(g.firstChild);
+        ids.forEach(id => { const o = document.createElement("option"); o.value = "xkiro:" + id; o.textContent = "xKiro · " + id + " (free)"; g.appendChild(o); });
+        if (cur) sel.value = cur;
+    }
+
 
     // Cấu hình giao diện
     let savedAppearance = safeJSON("gvh_appearance_settings") || {
@@ -579,7 +1740,7 @@
         <div id="tab-chat" class="gvh-tab-content active">
             <div id="gvh-messages">
                 <div class="gvh-msg gvh-ai">
-⚡ THÔNG TIN PHIÊN BẢN (v13.6) ⚡<br><br>• <b>🔍 Quét đề chỉ quét đúng khung câu hỏi</b> (không quét tab, menu, tên tài khoản...): đề + các đáp án A, B, C, D. OCR cũng chỉ chụp khung câu hỏi.<br>• Sửa lỗi 🎯/🚀 nhận nhầm thanh menu (Vào thi, Thành tích...) thành ô đáp án.<br>• <b>Chụp toàn trang nhưng tự cắt đúng vùng đề:</b> sau khi chụp cả trang, script đo vị trí chữ/ảnh/ô nhập của đề rồi cắt bỏ khoảng trắng thừa, header và footer, nên đề không bị thu nhỏ khi trang rất dài.<br>• <b>Không cần bài nằm trọn trong màn hình nữa:</b> 📸 Chụp bài, 🔍 Quét đề (OCR), 🎯 Tự chọn và 🚀 Tự làm tất cả đều chụp/quét <b>toàn trang</b> (kể cả phần phải cuộn, khung cuộn bên trong) và tìm đáp án cả khi chúng nằm ngoài khung nhìn. Alt + bấm 📸: chỉ chụp vùng đề; Shift + bấm 📸: chụp thẳng tab (chỉ lấy phần đang hiển thị).<br>• <b>Nâng cấp animation:</b> panel mở nảy mượt, chuyển tab trượt + các khối hiện lần lượt, tin nhắn trượt từ hai bên, bong bóng đang xử lý có vòng quay + vệt sáng, nút có vệt sáng quét và gợn sóng khi bấm, thanh sáng chạy dưới header, nút nổi lơ lửng, hộp mở khóa rung khi nhập sai, ghi chú trượt đi khi xóa. Tab 🎨 Giao Diện có mục <b>🎬 Hiệu ứng chuyển động</b> để tắt bớt cho máy yếu (tự tắt theo cài đặt "giảm chuyển động" của hệ điều hành).<br>• <b>Sửa Quét đề / Chụp bài / OCR:</b> không còn làm mất số đứng riêng và công thức KaTeX bị lặp chữ; tự OCR khi đề có ảnh/hình; OCR không dùng chế độ suy nghĩ (nhanh hơn) và tự đổi model khi quá tải; lỗi OCR không làm mất phần chữ đã quét; chụp toàn trang hết bị trắng với trang nền tối; chụp tab tự ẩn panel và không còn bị ảnh đen.<br>
+⚡ THÔNG TIN PHIÊN BẢN (v13.9) ⚡<br><br>• <b>🆓 Thêm xKiro (chỉ model MIỄN PHÍ)</b> vào phần AI: chọn trong mục Model (nhóm 🆓 xKiro), hoặc để dự phòng — khi Gemini hết lượt/quá tải script tự chuyển sang xKiro free. Chưa có key Gemini vẫn dùng được. Nút 🔄 trong tab API Key lấy danh sách model free mới nhất. Script chặn mọi model không có chữ free.<br><br><b>Bản v13.8:</b><br>• <b>🎯 Tự chọn / 🚀 Tự làm tất cả giờ làm được câu dạng Ô THẢ XUỐNG</b> (phải bấm mở ô thì đáp án mới hiện): hỗ trợ thẻ select thường và dropdown tự vẽ (menu bật ra ở chỗ khác trong trang cũng được). Script tự mở từng ô để đọc danh sách lựa chọn, gửi cho Gemini kèm ngữ cảnh quanh ô, rồi mở lại và bấm chọn đúng đáp án. Alt+bấm chỉ đánh dấu ô, không chọn.<br><br><b>Bản v13.7:</b><br>• <b>📸 Chụp bài / 🔍 Quét đề: động cơ chụp hoàn toàn mới (hết ảnh trắng).</b> Script dựng một <b>bản sao</b> của đề với style, ảnh, font đã nhúng sẵn rồi vẽ bằng nhiều cách thay thế nhau (SVG của trình duyệt → html2canvas → chụp trực tiếp → nền đảo màu), ảnh nào trắng/đơn sắc/bị chặn thì tự bỏ và thử cách kế tiếp.<br>• Sửa các nguyên nhân hay gây ảnh trắng: màu CSS hiện đại (oklch, lab, color-mix) làm html2canvas lỗi; ảnh khác nguồn (CORS) được tải qua tiện ích; ảnh nền CSS; pseudo-element (::before/::after); chữ gradient trong suốt; Shadow DOM; iframe cùng nguồn; canvas/SVG; ô tick/ô nhập; khung cuộn bên trong.<br>• <b>🔍 Quét đề đọc thẳng ảnh trong đề</b> (img, canvas, svg) gửi Gemini mà <b>không cần chụp màn hình</b> — dùng khi chụp hỏng. Ảnh quá dài tự cắt lát có chồng lấn rồi ghép lại; OCR trả về trống tự thử lại; chữ trong iframe khác nguồn (nếu chạy được script) cũng được lấy qua cầu nối an toàn chỉ cho tên miền Vio/OLM.<br>• 📸 hỏng hoàn toàn vẫn <b>dựng lại ảnh từ chữ + hình</b> trong đề để đính kèm; thông báo lỗi nêu rõ cách nào hỏng vì sao.<br><br><b>Bản v13.6:</b><br>• <b>🔍 Quét đề chỉ quét đúng khung câu hỏi</b> (không quét tab, menu, tên tài khoản...): đề + các đáp án A, B, C, D. OCR cũng chỉ chụp khung câu hỏi.<br>• Sửa lỗi 🎯/🚀 nhận nhầm thanh menu (Vào thi, Thành tích...) thành ô đáp án.<br>• <b>Chụp toàn trang nhưng tự cắt đúng vùng đề:</b> sau khi chụp cả trang, script đo vị trí chữ/ảnh/ô nhập của đề rồi cắt bỏ khoảng trắng thừa, header và footer, nên đề không bị thu nhỏ khi trang rất dài.<br>• <b>Không cần bài nằm trọn trong màn hình nữa:</b> 📸 Chụp bài, 🔍 Quét đề (OCR), 🎯 Tự chọn và 🚀 Tự làm tất cả đều chụp/quét <b>toàn trang</b> (kể cả phần phải cuộn, khung cuộn bên trong) và tìm đáp án cả khi chúng nằm ngoài khung nhìn. Alt + bấm 📸: chỉ chụp vùng đề; Shift + bấm 📸: chụp thẳng tab (chỉ lấy phần đang hiển thị).<br>• <b>Nâng cấp animation:</b> panel mở nảy mượt, chuyển tab trượt + các khối hiện lần lượt, tin nhắn trượt từ hai bên, bong bóng đang xử lý có vòng quay + vệt sáng, nút có vệt sáng quét và gợn sóng khi bấm, thanh sáng chạy dưới header, nút nổi lơ lửng, hộp mở khóa rung khi nhập sai, ghi chú trượt đi khi xóa. Tab 🎨 Giao Diện có mục <b>🎬 Hiệu ứng chuyển động</b> để tắt bớt cho máy yếu (tự tắt theo cài đặt "giảm chuyển động" của hệ điều hành).<br>• <b>Sửa Quét đề / Chụp bài / OCR:</b> không còn làm mất số đứng riêng và công thức KaTeX bị lặp chữ; tự OCR khi đề có ảnh/hình; OCR không dùng chế độ suy nghĩ (nhanh hơn) và tự đổi model khi quá tải; lỗi OCR không làm mất phần chữ đã quét; chụp toàn trang hết bị trắng với trang nền tối; chụp tab tự ẩn panel và không còn bị ảnh đen.<br>
 • Sửa giao diện: các nút chức năng (Giải bài, Quét đề, Chụp bài, Tự chọn, Tự làm tất cả, Web...) và thanh tab <b>không còn bị cắt chữ</b>, tự xuống dòng khi hết chỗ.<br>
 • <b>🎯 Tự chọn</b> giờ có thể tự bấm nút <b>Xác nhận</b> rồi sang <b>câu tiếp theo</b>. Thêm nút <b>🚀 Tự làm tất cả</b> (VIP/Admin): tự giải – xác nhận – chuyển câu liên tục, bấm lần nữa để dừng. Script <b>không bao giờ tự bấm Nộp bài / Kết thúc</b>. Chỉnh chữ trên nút ở Setting nếu trang dùng tên nút khác.<br>
 • Thêm <b>🧠 Chế độ suy nghĩ kỹ</b> (tab API Key): AI suy luận sâu, giải từng bước và <b>tự kiểm tra lại</b> đáp án trước khi trả lời. Prompt giải bài được viết lại để bắt lỗi bẫy đề, đơn vị, làm tròn.<br>
@@ -667,7 +1828,20 @@
                         <option value="gemini-3.5-flash">Gemini 3.5 Flash (5 lần/ngày)</option>
                         <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash Lite (500 lần/ngày - Khuyên dùng)</option>
                         <option value="gemini-3.1-flash-lite">Gemini 3.1 Flash Lite (500 lần/ngày)</option>
+                        <optgroup label="🆓 xKiro (chỉ model miễn phí)" id="gvh-xk-group">
+                            <option value="xkiro:qwen/qwen3.7-flash:free">xKiro · qwen/qwen3.7-flash:free (free)</option>
+                            <option value="xkiro:stealth/ox-alpha-free">xKiro · stealth/ox-alpha-free (free)</option>
+                        </optgroup>
                     </select>
+                </div>
+                <div class="gvh-setting-group">
+                    <span class="gvh-label">🆓 xKiro — model MIỄN PHÍ (dự phòng khi Gemini hết lượt)</span>
+                    <input id="gvh-xk-key" type="password" placeholder="Để trống = dùng key xKiro có sẵn trong script">
+                    <label style="display:flex; gap:8px; align-items:center; font-size:12.5px; color:#cbd5e1; cursor:pointer; margin-top:8px;">
+                        <input type="checkbox" id="gvh-xk-fallback"> Tự chuyển sang xKiro khi Gemini hết lượt / quá tải
+                    </label>
+                    <button id="gvh-xk-refresh" class="gvh-secondary" style="margin-top:8px;">🔄 Lấy danh sách model free từ xKiro</button>
+                    <div id="gvh-xk-status" style="font-size:11px; color:#94a3b8; margin-top:6px; line-height:1.5;">Chỉ dùng model có chữ "free". Model free thường không đọc được ảnh nên OCR ảnh vẫn ưu tiên Gemini.</div>
                 </div>
                 <div class="gvh-setting-group">
                     <span class="gvh-label">🧠 Chế độ suy nghĩ kỹ</span>
@@ -801,7 +1975,10 @@
     const $ = id => document.getElementById(id);
 
     $("gvh-theme-select").value = CURRENT_THEME;
+    xkRebuildOptions();
     $("gvh-model").value = MODEL;
+    $("gvh-xk-key").value = store.get("gvh_xk_key", "");
+    $("gvh-xk-fallback").checked = xkFallbackOn();
     if (!$("gvh-model").value) { MODEL = "gemini-3.5-flash-lite"; $("gvh-model").value = MODEL; }
     if (API_KEY) $("gvh-key").value = API_KEY;
     $("gvh-effect-select").value = CURRENT_EFFECT;
@@ -1844,11 +3021,21 @@
     let THINK_MODE = store.get("gvh_think", "1") !== "0";
     const THINK_UNSUPPORTED = new Set();
     function requestGemini(prompt, useSearch, image = null, model = MODEL, onRetry = null, opts = {}) {
+        if (isXk(model)) return requestXkiro(prompt, image, xkId(model), onRetry, opts);
+        if (!API_KEY && xkReady() && !useSearch) return requestXkiro(prompt, image, xkPrefModel(), onRetry, opts);   // chưa có key Gemini -> dùng xKiro free
         const wantThink = THINK_MODE && opts.think !== false && !THINK_UNSUPPORTED.has(model);
         return requestGeminiOnce(prompt, useSearch, image, model, onRetry, Object.assign({}, opts, { _think: wantThink })).catch(err => {
             if (wantThink && err && (err.status === 400 || /thinking/i.test(String(err.message)))) {
                 THINK_UNSUPPORTED.add(model);
                 return requestGeminiOnce(prompt, useSearch, image, model, onRetry, Object.assign({}, opts, { _think: false }));
+            }
+            throw err;
+        }).catch(err => {
+            // Gemini hết lượt (429) hoặc Flash Lite vẫn quá tải -> thử model free của xKiro
+            const quota = !!err && err.status === 429;
+            if (xkReady() && xkFallbackOn() && !useSearch && !opts._noXk && (quota || (err && err.overloaded && model === FALLBACK_MODEL))) {
+                console.info("[gvh] Gemini lỗi (" + (err.message || "") + ") -> chuyển sang xKiro free: " + xkPrefModel());
+                return requestXkiro(prompt, image, xkPrefModel(), onRetry, opts);
             }
             throw err;
         });
@@ -1932,7 +3119,7 @@
     }
 
     async function testAPI() {
-        if (!API_KEY) throw new Error("Chưa nhập API key.");
+        if (!hasAIKey()) throw new Error("Chưa nhập API key.");
         const statusEl = $("gvh-api-status");
         statusEl.style.color = "#38bdf8";
         statusEl.textContent = "🔄 Đang kiểm tra kết nối với Gemini...";
@@ -1986,7 +3173,7 @@
     };
 
     async function ask(prompt, useSearch = false, image = null) {
-        if (!API_KEY) { addMessage("❌ Vui lòng nhập API Key trong phần tab '🔑 API Key'.", "error"); return; }
+        if (!hasAIKey()) { addMessage("❌ Vui lòng nhập API Key trong phần tab '🔑 API Key'.", "error"); return; }
         addMessage(prompt, "user");
         const loading = addMessage(useSearch ? "🔎 Đang tìm kiếm thông tin web..." : "✨ Đang phân tích...");
         loading.classList.add("gvh-loading");
@@ -2113,26 +3300,6 @@
         } catch (e) { return false; }
     }
 
-    function fixClonedDoc(clonedDoc, bg) {
-        const st = clonedDoc.createElement("style");
-        st.textContent = "*,*::before,*::after{animation:none!important;transition:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;mix-blend-mode:normal!important;caret-color:transparent!important;}";
-        (clonedDoc.head || clonedDoc.documentElement).appendChild(st);
-        const win = clonedDoc.defaultView;
-        if (!win) return;
-        const fallbackText = colorLum(bg) > 0.5 ? "#111827" : "#f8fafc";
-        const els = clonedDoc.querySelectorAll("body *");
-        for (let i = 0; i < els.length && i < 3000; i++) {
-            const el = els[i], cs = win.getComputedStyle(el);
-            const clip = cs.webkitBackgroundClip || cs.backgroundClip;
-            const fill = parseColor(cs.webkitTextFillColor);
-            if (clip === "text" || (fill && fill[3] === 0 && (el.textContent || "").trim())) {
-                el.style.setProperty("background", "none", "important");
-                el.style.setProperty("-webkit-text-fill-color", fallbackText, "important");
-                el.style.setProperty("color", fallbackText, "important");
-            }
-        }
-    }
-
     function needsScreenCapture(node) {
         const root = node === document.body || node === document.documentElement;
         const nr = node.getBoundingClientRect();
@@ -2148,47 +3315,6 @@
             if (w > 0 && h > 0 && (w * h) / area > 0.25) return true;
         }
         return false;
-    }
-
-    async function html2canvasSmart(node, onStatus) {
-        if (typeof html2canvas === "undefined") throw new Error("Thư viện html2canvas chưa tải xong");
-        const root = node === document.documentElement || node === document.body;
-        const sx = window.scrollX || window.pageXOffset || 0, sy = window.scrollY || window.pageYOffset || 0;
-        let rx, ry, rw, rh;
-        if (root) { rx = sx; ry = sy; rw = window.innerWidth; rh = window.innerHeight; }
-        else {
-            const r = node.getBoundingClientRect();
-            rx = Math.max(0, Math.floor(r.left + sx)); ry = Math.max(0, Math.floor(r.top + sy));
-            rw = Math.max(60, Math.ceil(r.width)); rh = Math.max(60, Math.ceil(r.height));
-        }
-        const [bgA, bgB] = planBackgrounds(root ? document.body : node);
-        const attempts = [
-            { fo: false, bg: bgA, label: "html2canvas" },
-            { fo: true, bg: bgA, label: "foreignObject" },
-            { fo: false, bg: bgB, label: "nền đảo màu" }
-        ];
-        if (document.fonts && document.fonts.ready) { try { await Promise.race([document.fonts.ready, sleep(1500)]); } catch (e) {} }
-        await sleep(250);
-        const scale = Math.max(0.5, Math.min(2, 2000 / Math.max(rw, rh), 4000 / rw, 8000 / rh));
-        let lastErr = null;
-        for (const at of attempts) {
-            try {
-                const canvas = await html2canvas(document.documentElement, {
-                    useCORS: true, allowTaint: false, logging: false,
-                    backgroundColor: colorCss(at.bg), foreignObjectRendering: at.fo,
-                    scale, x: rx, y: ry, width: rw, height: rh,
-                    ignoreElements: el => el.id === "gvh-panel" || el.id === "gvh-button" || el.id === "gvh-lock-screen",
-                    onclone: d => { try { fixClonedDoc(d, at.bg); } catch (e) {} }
-                });
-                if (!canvasLooksBlank(canvas)) return { canvas, bg: at.bg, method: at.label };
-                lastErr = new Error("Ảnh chụp bị trắng");
-            } catch (e) {
-                lastErr = e;
-                console.warn("[gvh] chụp (" + at.label + ") lỗi:", e);
-            }
-            if (onStatus) onStatus("🔁 Ảnh chụp chưa đạt, đang thử cách khác...");
-        }
-        throw lastErr || new Error("Không chụp được vùng đề");
     }
 
     // ===== KHUNG CÂU HỎI: chỉ quét đúng phần đề, không quét cả trang =====
@@ -2312,43 +3438,6 @@
         return best;
     }
 
-    async function captureFullPage(onStatus) {
-        if (typeof html2canvas === "undefined") throw new Error("Thư viện html2canvas chưa tải xong");
-        const fullW = Math.max(document.documentElement.scrollWidth, document.body.scrollWidth, window.innerWidth);
-        const fullH = Math.max(document.documentElement.scrollHeight, document.body.scrollHeight, window.innerHeight);
-        const [bgA, bgB] = planBackgrounds(document.body);
-        const attempts = [
-            { fo: false, bg: bgA, label: "html2canvas" },
-            { fo: true, bg: bgA, label: "foreignObject" },
-            { fo: false, bg: bgB, label: "nền đảo màu" }
-        ];
-        if (document.fonts && document.fonts.ready) {
-            try { await Promise.race([document.fonts.ready, sleep(1500)]); } catch (e) {}
-        }
-        await sleep(300);
-        const scale = Math.max(0.3, Math.min(1.5, 4000 / fullW, 8000 / fullH));
-        let lastErr = null;
-        for (const at of attempts) {
-            try {
-                const canvas = await html2canvas(document.documentElement, {
-                    useCORS: true, allowTaint: false, logging: false,
-                    backgroundColor: colorCss(at.bg), foreignObjectRendering: at.fo,
-                    scale, scrollX: 0, scrollY: 0,
-                    windowWidth: fullW, windowHeight: fullH,
-                    width: fullW, height: fullH, x: 0, y: 0,
-                    ignoreElements: el => el.id === "gvh-panel" || el.id === "gvh-button" || el.id === "gvh-lock-screen",
-                    onclone: d => { try { fixClonedDoc(d, at.bg); } catch (e) {} }
-                });
-                if (!canvasLooksBlank(canvas)) return { canvas, bg: at.bg, method: at.label };
-                lastErr = new Error("Ảnh toàn trang bị trắng");
-            } catch (e) {
-                lastErr = e;
-                if (onStatus) onStatus("🔁 Chụp toàn trang lỗi, đang thử cách khác...");
-            }
-        }
-        throw lastErr || new Error("Không chụp được toàn trang");
-    }
-
     function extractPageText(node, opts = {}) {
         if (!node) return "";
         const MATH_SEL = ".katex, mjx-container, .MathJax, .MathJax_Display, .mjx-chtml, .MathJax_CHTML, .MathJax_SVG, .MathJax_MathML, math";
@@ -2433,19 +3522,48 @@
         }
     }
 
-    async function captureElementSmart(node, onStatus, forceFullPage = false) {
-        if (forceFullPage) return captureFullPage(onStatus);
-        if (needsScreenCapture(node)) {
-            if (onStatus) onStatus("🖼️ Đề nằm trong iframe khác nguồn — chụp màn hình native...");
-            const canvas = await captureScreenNative();
-            return { canvas, method: "native" };
-        }
+    // ===== v13.7: chụp bằng GVH_ENGINE (dựng bản sao nhúng sẵn style/ảnh/font, thử nhiều cách, tự kiểm tra ảnh trắng) =====
+    const ENG = GVH_ENGINE;
+
+    function unansweredBigFrame(node, r) {
+        try { return needsScreenCapture(node) && (r.frames || []).some(f => !f.answered); } catch (e) { return false; }
+    }
+
+    async function captureWholePage(onStatus, opts = {}) {
+        const note = onStatus || (() => {});
+        let r = null, err = null;
         try {
-            return await html2canvasSmart(node, onStatus);
-        } catch (e) {
-            if (onStatus) onStatus("🔁 html2canvas lỗi — thử chụp toàn trang...");
-            return await captureFullPage(onStatus);
+            r = await ENG.capture(document.body, { full: true, mainEl: findMainContentArea(), onStatus: note });
+        } catch (e) { err = e; console.warn("[gvh] chụp toàn trang:", e); }
+        if (r && !(opts.allowNative && unansweredBigFrame(document.body, r))) {
+            return { canvas: r.canvas, method: "fullpage", via: r.method, diag: r.diag };
         }
+        if (opts.allowNative) {
+            note(r ? "🖼️ Đề nằm trong iframe khác nguồn — chụp tab thật (chỉ lấy phần đang hiển thị)..." : "🖼️ Chụp DOM thất bại — chụp tab thật...");
+            try { return { canvas: await captureScreenNative(), method: "native" }; }
+            catch (e) { if (r) return { canvas: r.canvas, method: "fullpage", via: r.method, diag: r.diag }; throw err || e; }
+        }
+        if (r) return { canvas: r.canvas, method: "fullpage", via: r.method, diag: r.diag };
+        throw err || new Error("Không chụp được toàn trang");
+    }
+
+    async function captureElementSmart(node, onStatus, forceFullPage = false, opts = {}) {
+        if (forceFullPage) return captureWholePage(onStatus, opts);
+        const note = onStatus || (() => {});
+        let r = null, err = null;
+        try { r = await ENG.capture(node, { full: false, expand: true, onStatus: note }); }
+        catch (e) { err = e; console.warn("[gvh] chụp vùng đề:", e); }
+        if (r && !(opts.allowNative && unansweredBigFrame(node, r))) {
+            return { canvas: r.canvas, method: "region", via: r.method, diag: r.diag };
+        }
+        if (opts.allowNative) {
+            note(r ? "🖼️ Đề nằm trong iframe khác nguồn — chụp tab thật..." : "🖼️ Chụp DOM thất bại — chụp tab thật...");
+            try { return { canvas: await captureScreenNative(), method: "native" }; }
+            catch (e) { if (r) return { canvas: r.canvas, method: "region", via: r.method, diag: r.diag }; throw err || e; }
+        }
+        if (r) return { canvas: r.canvas, method: "region", via: r.method, diag: r.diag };
+        note("🔁 Chụp vùng đề lỗi — thử chụp toàn trang...");
+        return captureWholePage(onStatus, opts);
     }
 
     function attachCapturedImage(imgBase64, label, width, height) {
@@ -2453,154 +3571,6 @@
         $("gvh-image").src = "data:" + imgBase64.mime_type + ";base64," + imgBase64.data;
         $("gvh-image-name").textContent = `🖼️ ${label}${width ? ` (${width}×${height})` : ""}`;
         $("gvh-image-preview").style.display = "block";
-    }
-
-    // Trong bản sao trang dùng để chụp: mở rộng mọi khung cuộn để chụp được cả phần phải cuộn mới thấy
-    function expandScrollables(d) {
-        const win = d.defaultView;
-        if (!win) return;
-        [d.documentElement, d.body].forEach(el => {
-            if (!el) return;
-            el.style.setProperty("height", "auto", "important");
-            el.style.setProperty("max-height", "none", "important");
-            el.style.setProperty("overflow", "visible", "important");
-        });
-        const els = d.querySelectorAll("body *");
-        for (let i = 0; i < els.length && i < 4000; i++) {
-            const el = els[i], cs = win.getComputedStyle(el);
-            if (/(auto|scroll)/.test(cs.overflowY) && el.scrollHeight > el.clientHeight + 4) {
-                el.style.setProperty("overflow", "visible", "important");
-                el.style.setProperty("height", "auto", "important");
-                el.style.setProperty("max-height", "none", "important");
-            }
-        }
-    }
-
-    // Vùng chứa NỘI DUNG THẬT của đề (chữ, ảnh, ô nhập) theo toạ độ trang — bỏ header/footer/menu và khoảng trắng thừa
-    function contentBounds(root) {
-        const base = root || document.body;
-        const SKIP = "#gvh-panel, #gvh-button, #gvh-lock-screen, .gvh-msg, nav, header, footer, aside, .menu, .sidebar, [class*='footer' i], [id*='footer' i], [class*='navbar' i]";
-        const sx = window.scrollX || 0, sy = window.scrollY || 0;
-        let L = Infinity, T = Infinity, R = -Infinity, B = -Infinity, n = 0;
-        const add = r => {
-            if (!r || r.width < 1 || r.height < 1) return;
-            L = Math.min(L, r.left + sx); T = Math.min(T, r.top + sy);
-            R = Math.max(R, r.right + sx); B = Math.max(B, r.bottom + sy); n++;
-        };
-        const walker = document.createTreeWalker(base, NodeFilter.SHOW_TEXT, {
-            acceptNode: x => {
-                if (!x.nodeValue || !x.nodeValue.trim()) return NodeFilter.FILTER_REJECT;
-                const p = x.parentElement;
-                if (!p || p.closest(SKIP)) return NodeFilter.FILTER_REJECT;
-                const cs = getComputedStyle(p);
-                if (cs.display === "none" || cs.visibility === "hidden" || parseFloat(cs.opacity) < 0.05) return NodeFilter.FILTER_REJECT;
-                if (["SCRIPT", "STYLE", "NOSCRIPT"].includes(p.tagName)) return NodeFilter.FILTER_REJECT;
-                return NodeFilter.FILTER_ACCEPT;
-            }
-        });
-        let t, guard = 0;
-        const rg = document.createRange();
-        while ((t = walker.nextNode()) && guard++ < 4000) {
-            try { rg.selectNodeContents(t); add(rg.getBoundingClientRect()); } catch (e) {}
-        }
-        base.querySelectorAll("img, canvas, svg, input, textarea").forEach(el => {
-            if (el.closest(SKIP)) return;
-            if (el.tagName === "IMG" && IMG_SKIP.test(el.currentSrc || el.src || "")) return;
-            const r = el.getBoundingClientRect();
-            const minW = el.tagName === "SVG" || el.tagName === "svg" ? 40 : 24;
-            if (r.width < minW || r.height < 16) return;
-            if (/^(hidden|checkbox|radio)$/i.test(el.type || "")) return;
-            add(r);
-        });
-        return n ? { L, T, R, B } : null;
-    }
-
-    // Cắt ảnh toàn trang về đúng vùng nội dung (chữ giữ nguyên độ nét, không bị thu nhỏ vì khoảng trắng/footer)
-    function cropToContent(canvas) {
-        try {
-            const meta = canvas._gvh;
-            if (!meta || !meta.scale) return canvas;
-            const b = contentBounds(findMainContentArea() || document.body) || contentBounds(document.body);
-            if (!b) return canvas;
-            const pad = 28, k = meta.scale;
-            const x = Math.max(0, Math.floor((b.L - pad) * k)), y = Math.max(0, Math.floor((b.T - pad) * k));
-            const w = Math.min(canvas.width - x, Math.ceil((b.R - b.L + pad * 2) * k));
-            const h = Math.min(canvas.height - y, Math.ceil((b.B - b.T + pad * 2) * k));
-            if (w < 80 * k || h < 60 * k) return canvas;                       // vùng quá nhỏ -> có thể đo sai, giữ nguyên
-            if (w * h > canvas.width * canvas.height * 0.92) return canvas;    // gần bằng cả trang -> khỏi cắt
-            const c = document.createElement("canvas");
-            c.width = w; c.height = h;
-            c.getContext("2d").drawImage(canvas, x, y, w, h, 0, 0, w, h);
-            if (canvasLooksBlank(c) && !canvasLooksBlank(canvas)) return canvas;
-            return c;
-        } catch (e) { return canvas; }
-    }
-
-    // Chụp TOÀN BỘ trang (cả phần chưa cuộn tới). Riêng iframe khác nguồn thì buộc phải chụp tab (chỉ lấy phần đang hiển thị).
-    async function captureWholePage(onStatus) {
-        if (needsScreenCapture(document.body)) {
-            if (onStatus) onStatus("🖼️ Đề nằm trong iframe khác nguồn — chụp tab (chỉ lấy được phần đang hiển thị)...");
-            return { canvas: await captureScreenNative(), method: "native" };
-        }
-        try {
-            return { canvas: cropToContent(await captureFullPageSimple(onStatus)), method: "fullpage" };
-        } catch (e) {
-            if (onStatus) onStatus("🔁 Chụp toàn trang lỗi — thử chụp vùng đề...");
-            return await captureElementSmart(findMainContentArea() || document.body, onStatus, false);
-        }
-    }
-
-    async function captureFullPageSimple(onStatus) {
-        if (typeof html2canvas === "undefined") throw new Error("html2canvas chưa tải");
-
-        // Cuộn qua trang để ảnh lazy-load kịp hiện
-        const y0 = window.scrollY;
-        for (let y = 0; y < document.body.scrollHeight; y += window.innerHeight) {
-            window.scrollTo(0, y);
-            await sleep(100);
-        }
-        window.scrollTo(0, y0);
-        await sleep(400);
-
-        let W = Math.max(document.documentElement.scrollWidth, document.body.scrollWidth, window.innerWidth);
-        let H = Math.max(document.documentElement.scrollHeight, document.body.scrollHeight, window.innerHeight);
-
-        document.querySelectorAll("div, main").forEach(el => {
-            if (el.closest("#gvh-panel, #gvh-button, #gvh-lock-screen")) return;
-            const cs = getComputedStyle(el);
-            if ((cs.overflowY === "auto" || cs.overflowY === "scroll") && el.scrollHeight > H) {
-                H = el.scrollHeight;
-                W = Math.max(W, el.scrollWidth);
-            }
-        });
-
-        const scale = Math.max(0.4, Math.min(2, 8000 / H, 4000 / W));
-        const [bgA, bgB] = planBackgrounds(document.body);
-        const attempts = [
-            { fo: false, bg: bgA, label: "html2canvas" },
-            { fo: true, bg: bgA, label: "foreignObject" },
-            { fo: false, bg: bgB, label: "nền đảo màu" }
-        ];
-        let lastErr = null;
-        for (const at of attempts) {
-            try {
-                const canvas = await html2canvas(document.documentElement, {
-                    useCORS: true, allowTaint: false, logging: false,
-                    backgroundColor: colorCss(at.bg), foreignObjectRendering: at.fo,
-                    scale, scrollX: 0, scrollY: 0,
-                    windowWidth: W, windowHeight: H, width: W, height: H, x: 0, y: 0,
-                    ignoreElements: el => ["gvh-panel", "gvh-button", "gvh-lock-screen"].includes(el.id),
-                    onclone: d => { try { fixClonedDoc(d, at.bg); } catch (e) {} try { expandScrollables(d); } catch (e) {} }
-                });
-                if (!canvasLooksBlank(canvas)) { canvas._gvh = { scale }; return canvas; }
-                lastErr = new Error("Ảnh toàn trang bị trắng");
-            } catch (e) {
-                lastErr = e;
-                console.warn("[gvh] chụp toàn trang (" + at.label + ") lỗi:", e);
-            }
-            if (onStatus) onStatus("🔁 Ảnh toàn trang chưa đạt, đang thử cách khác...");
-        }
-        throw lastErr || new Error("Không chụp được toàn trang");
     }
 
     // Trang có ảnh/hình/canvas nằm trong đề (không phải icon) -> chữ quét được chưa đủ, cần OCR
@@ -2621,20 +3591,80 @@
         return false;
     }
 
-    // OCR bằng Gemini: tắt chế độ suy nghĩ (chỉ chép chữ, không cần suy luận), tự đổi model khi quá tải
-    async function ocrImage(img, onStatus) {
-        const opts = { system: OCR_SYSTEM, temperature: 0, think: false };
+    // ===== OCR v13.7: chụp (nhiều cách) + đọc ảnh trực tiếp trong đề + cắt lát ảnh dài + tự đổi model =====
+    const OCR_MULTI_PROMPT = "Dưới đây là các ảnh nằm trong một đề bài (ảnh 1, ảnh 2, ...). Với MỖI ảnh, chép lại chính xác mọi chữ, số, công thức, bảng (theo từng hàng); nếu là hình vẽ thì mô tả rất ngắn trong dấu [ ] (ví dụ: [hình tam giác ABC, góc A = 90°]). Mỗi ảnh bắt đầu bằng một dòng 'Ảnh N:' rồi tới nội dung. KHÔNG giải bài, không bình luận.";
+    const OCR_TILE_NOTE = (i, n) => `\n(Đây là phần ${i}/${n} của một ảnh rất dài, các phần liền nhau có chồng lấn một chút. Dòng chữ nào bị cắt dở ở mép ảnh thì bỏ qua, trừ mép trên của phần đầu và mép dưới của phần cuối.)`;
+
+    function canvasToOcrImage(canvas, maxSide = 2400) {
+        const m = Math.max(canvas.width, canvas.height) || 1, k = m > maxSide ? maxSide / m : 1;
+        const c = document.createElement("canvas");
+        c.width = Math.max(1, Math.round(canvas.width * k)); c.height = Math.max(1, Math.round(canvas.height * k));
+        const g = c.getContext("2d");
+        g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
+        g.drawImage(canvas, 0, 0, c.width, c.height);
+        const png = c.width * c.height <= 3.2e6;           // ảnh nhỏ: PNG để chữ không bị nhoè
+        const url = png ? c.toDataURL("image/png") : c.toDataURL("image/jpeg", 0.94);
+        return { data: url.split(",")[1], mime_type: png ? "image/png" : "image/jpeg" };
+    }
+
+    // OCR bằng Gemini: tắt chế độ suy nghĩ (chỉ chép chữ), tự đổi model khi quá tải
+    async function ocrRequest(prompt, images, onStatus) {
+        const opts = { system: OCR_SYSTEM, temperature: 0, think: false, images };
         const retry = (n, max) => onStatus(`⏳ Kết nối chậm, đang thử lại OCR (${n}/${max})...`);
         let data;
         try {
-            data = await requestGemini(OCR_PROMPT, false, img, MODEL, retry, opts);
+            data = await requestGemini(prompt, false, null, MODEL, retry, opts);
         } catch (e1) {
             if (e1.overloaded && MODEL !== FALLBACK_MODEL) {
                 onStatus(`🔁 ${MODEL} đang bận, chuyển sang ${FALLBACK_MODEL}...`);
-                data = await requestGemini(OCR_PROMPT, false, img, FALLBACK_MODEL, retry, opts);
+                data = await requestGemini(prompt, false, null, FALLBACK_MODEL, retry, opts);
             } else throw e1;
         }
-        return extractOutput(data);
+        return String(extractOutput(data) || "").replace(/^```[a-z]*\n?|```$/gi, "").trim();
+    }
+    async function ocrImage(img, onStatus) { return ocrRequest(OCR_PROMPT, [img], onStatus); }
+
+    // Ảnh chụp dài -> cắt lát có chồng lấn, OCR từng lát rồi ghép lại
+    async function ocrFromCanvas(canvas, onStatus) {
+        const tiles = ENG.tileCanvas(canvas);
+        const outs = [];
+        for (let i = 0; i < tiles.length; i++) {
+            if (tiles.length > 1) onStatus(`✨ Gemini đang đọc phần ${i + 1}/${tiles.length}...`);
+            const img = canvasToOcrImage(tiles[i], tiles.length > 1 ? 2200 : 3000);
+            let t = await ocrRequest(OCR_PROMPT + (tiles.length > 1 ? OCR_TILE_NOTE(i + 1, tiles.length) : ""), [img], onStatus);
+            if (!t) {                                                     // trống -> thử lại một lần với ảnh nhỏ hơn
+                onStatus("🔁 OCR trả về trống, thử lại với ảnh khác...");
+                t = await ocrRequest(OCR_PROMPT, [canvasToOcrImage(tiles[i], 1600)], onStatus);
+            }
+            outs.push(t);
+        }
+        return tiles.length > 1 ? ENG.mergeTiles(outs) : (outs[0] || "");
+    }
+
+    // Đọc trực tiếp các ảnh <img>/<canvas>/<svg> trong đề (KHÔNG cần chụp màn hình -> không bao giờ bị ảnh trắng)
+    async function ocrDirectImages(target, onStatus) {
+        onStatus("🖼️ Đang lấy ảnh trực tiếp trong đề...");
+        let imgs = [];
+        try { imgs = await ENG.collectImages(target, { max: 8, skip: IMG_SKIP }); } catch (e) { console.warn("[gvh] lấy ảnh:", e); }
+        if (!imgs.length) return { text: "", count: 0 };
+        const outs = [];
+        for (let i = 0; i < imgs.length; i += 4) {
+            const batch = imgs.slice(i, i + 4);
+            onStatus(`✨ Gemini đang đọc ${batch.length} ảnh trong đề (${i + 1}-${i + batch.length}/${imgs.length})...`);
+            const t = await ocrRequest(OCR_MULTI_PROMPT, batch.map(b => ({ data: b.data, mime_type: b.mime_type })), onStatus);
+            if (t) outs.push(t);
+        }
+        return { text: outs.join("\n\n"), count: imgs.length };
+    }
+
+    // Phương án cuối cho nút 📸: dựng ảnh từ chữ + hình trong đề (luôn có nội dung)
+    async function buildFallbackAttachment(card, target) {
+        const txt = card ? scanQuestionText(card).text : extractPageText(target);
+        let imgs = [];
+        try { imgs = await ENG.collectImages(target, { max: 6, skip: IMG_SKIP, maxSide: 1200 }); } catch (e) {}
+        if (!txt && !imgs.length) return null;
+        const cv = await ENG.composeFallback(txt, imgs);
+        return cv;
     }
 
     $("gvh-capture").onclick = async (e) => {
@@ -2652,18 +3682,18 @@
                     ? "📸 Đang chụp TOÀN TRANG..."
                     : "📸 Đang chụp vùng đề...");
 
-            let canvas, label;
+            let canvas, label, via = "";
             if (nativeCapture) {
                 canvas = await captureScreenNative();
                 label = "Chụp tab";
             } else if (fullPage) {
-                const r = await captureWholePage(onStatus);
-                canvas = r.canvas;
+                const r = await captureWholePage(onStatus, { allowNative: true });
+                canvas = r.canvas; via = r.via || "";
                 label = r.method === "native" ? "Chụp tab" : "Toàn trang";
             } else {
                 const target = findQuestionCard() || findMainContentArea() || document.body;
-                const r = await captureElementSmart(target, onStatus, false);
-                canvas = r.canvas;
+                const r = await captureElementSmart(target, onStatus, false, { allowNative: true });
+                canvas = r.canvas; via = r.via || "";
                 label = r.method === "native" ? "Chụp tab" : "Vùng đề";
             }
 
@@ -2673,10 +3703,24 @@
             const blank = canvasLooksBlank(canvas);
             onStatus(blank
                 ? `⚠️ Ảnh ${canvas.width}×${canvas.height} có vẻ trống — thử Shift+bấm 📸 (chụp thẳng tab) hoặc bấm 🔍 Quét đề`
-                : `✓ Đã chụp ${canvas.width}×${canvas.height} — Bấm 🔍 Quét đề hoặc 🤖 Giải bài`);
+                : `✓ Đã chụp ${canvas.width}×${canvas.height}${via ? " (" + via + ")" : ""} — Bấm 🔍 Quét đề hoặc 🤖 Giải bài`);
         } catch (err) {
-            addMessage("❌ Lỗi chụp: " + err.message, "error");
-            onStatus("");
+            console.warn("[gvh] chụp lỗi:", err);
+            // Mọi cách chụp đều hỏng -> dựng ảnh từ chữ + hình trong đề để vẫn có ảnh đính kèm
+            let rescued = false;
+            try {
+                const card = findQuestionCard();
+                const target = card || findMainContentArea() || document.body;
+                const cv = await buildFallbackAttachment(card, target);
+                if (cv) {
+                    clearPastedImage();
+                    attachCapturedImage(canvasToImage(cv, 2400), "Ảnh dựng lại (chữ + hình)", cv.width, cv.height);
+                    addMessage("⚠️ Không chụp trực tiếp được nên script đã DỰNG LẠI ảnh từ chữ và hình trong đề (đã đính kèm). Chi tiết: " + String(err.message).slice(0, 400), "error");
+                    onStatus("✓ Đã dựng ảnh từ chữ + hình trong đề — Bấm 🤖 Giải bài");
+                    rescued = true;
+                }
+            } catch (e2) { console.warn("[gvh] dựng ảnh dự phòng lỗi:", e2); }
+            if (!rescued) { addMessage("❌ Lỗi chụp: " + err.message, "error"); onStatus(""); }
         } finally {
             ocrBusy = false;
         }
@@ -2704,6 +3748,16 @@
                 if (target !== document.body && pageText.length < 50) pageText = extractPageText(document.body);
             }
 
+            // Chữ trong iframe khác nguồn (nếu script chạy được trong khung đó)
+            try {
+                const cf = ENG.crossFrames(document.body);
+                if (cf.length) {
+                    const ans = await ENG.askFrames(cf, "text", 2500);
+                    const ft = [...ans.values()].map(a => (a && a.text || "").replace(/\s+/g, " ").trim()).filter(t => t.length > 3).join("\n");
+                    if (ft) { pageText = pageText ? pageText + "\n\n[Nội dung trong khung nhúng]\n" + ft : ft; scanInfo += "có khung nhúng, "; }
+                }
+            } catch (e) {}
+
             let combined = pageText || "";
             if (pageText.length >= 12) {
                 $("gvh-question").value = pageText;
@@ -2712,31 +3766,56 @@
 
             const hasImgs = pageHasContentImages(target);
             const shouldOCR = !textOnly && (forceOCR || !pageText || pageText.length < (card ? 12 : 50) || hasImgs);
-            let ocrNote = "";
+            const notes = [];
 
-            if (shouldOCR && !API_KEY) {
-                ocrNote = "⚠️ Đề có ảnh/hình nhưng chưa có API Key nên chưa OCR được — nhập key ở tab 🔑 API Key.";
+            if (shouldOCR && !hasAIKey()) {
+                notes.push("⚠️ Đề có ảnh/hình nhưng chưa có API Key nên chưa OCR được — nhập key ở tab 🔑 API Key.");
             } else if (shouldOCR) {
+                let ocrText = "", shot = null, how = [];
+                // Cách 1: chụp vùng đề (nhiều cách) rồi OCR
                 try {
                     onStatus("🖼️ Đang chụp vùng đề + OCR bằng Gemini Vision...");
                     const result = card ? await captureElementSmart(card, onStatus, false) : await captureWholePage(onStatus);
-                    const img = canvasToImage(result.canvas, card ? 2200 : 2800);
+                    shot = result.canvas;
                     onStatus("✨ Gemini đang đọc chữ trong ảnh...");
-                    const ocrText = await ocrImage(img, onStatus);
-                    if (ocrText) {
-                        combined = combined ? combined + "\n\n[Phần bổ sung từ OCR ảnh]\n" + ocrText : ocrText;
-                        $("gvh-question").value = combined;
-                    } else {
-                        ocrNote = "⚠️ OCR không đọc được chữ nào trong ảnh.";
-                    }
-                } catch (ocrErr) {
-                    console.warn("[gvh] OCR lỗi:", ocrErr);
-                    ocrNote = "⚠️ OCR ảnh lỗi: " + (ocrErr && ocrErr.message ? ocrErr.message : "không rõ") + (combined ? " (đã giữ phần chữ quét được)." : "");
+                    ocrText = await ocrFromCanvas(shot, onStatus);
+                    if (ocrText) how.push("ảnh chụp" + (result.via ? " – " + result.via : ""));
+                } catch (err1) {
+                    console.warn("[gvh] OCR ảnh chụp lỗi:", err1);
+                    notes.push("ℹ️ Chụp/OCR ảnh toàn vùng không được (" + String(err1 && err1.message || "không rõ").slice(0, 220) + ") — chuyển sang đọc trực tiếp ảnh trong đề.");
+                }
+                // Cách 2: đọc thẳng từng ảnh trong đề (không phụ thuộc ảnh chụp) khi cách 1 hỏng/trống, hoặc khi bấm Shift
+                if (!ocrText || ocrText.length < 8 || (forceOCR && hasImgs)) {
+                    try {
+                        const d = await ocrDirectImages(target, onStatus);
+                        if (d.text) {
+                            ocrText = ocrText ? ocrText + "\n\n[Ảnh trong đề]\n" + d.text : d.text;
+                            how.push(d.count + " ảnh trực tiếp");
+                        }
+                    } catch (err2) { notes.push("⚠️ Đọc ảnh trực tiếp lỗi: " + String(err2 && err2.message || "không rõ")); }
+                }
+                // Cách 3: chưa có gì -> hỏi người dùng có muốn chụp tab thật không
+                if (!ocrText && !pageText) {
+                    try {
+                        if (confirm("Không đọc được đề bằng DOM/ảnh. Chụp màn hình thật của tab để OCR? (Chrome sẽ hiện hộp thoại chọn tab)")) {
+                            const cv = await captureScreenNative();
+                            onStatus("✨ Gemini đang đọc ảnh chụp tab...");
+                            ocrText = await ocrFromCanvas(cv, onStatus);
+                            if (ocrText) how.push("chụp tab thật");
+                        }
+                    } catch (err3) { notes.push("⚠️ Chụp tab lỗi: " + String(err3 && err3.message || "không rõ")); }
+                }
+                if (ocrText) {
+                    combined = combined ? combined + "\n\n[Phần bổ sung từ OCR ảnh]\n" + ocrText : ocrText;
+                    $("gvh-question").value = combined;
+                    onStatus("✓ OCR xong (" + how.join(" + ") + ")");
+                } else {
+                    notes.push("⚠️ OCR không đọc được chữ nào trong ảnh." + (combined ? " (đã giữ phần chữ quét được)." : ""));
                 }
             }
 
-            if (ocrNote) addMessage(ocrNote, "error");
-            if (!combined) {
+            notes.forEach(n => addMessage(n, "error"));
+            if (!combined && !$("gvh-question").value.trim()) {
                 onStatus("⚠️ Không tìm thấy nội dung — thử Shift+bấm 🔍 hoặc Shift+bấm 📸 Chụp bài");
             } else {
                 onStatus(card ? "✓ Đã quét xong khung câu hỏi — Bấm 🤖 Giải bài" : "✓ Đã quét xong — Bấm 🤖 Giải bài");
@@ -2769,7 +3848,6 @@
     };
 
     $("gvh-clear").onclick = () => {
-        if (!confirm("Xóa toàn bộ lịch sử chat?")) return;
         $("gvh-messages").innerHTML = "";
         addMessage("🗑 Đã xóa lịch sử chat. Sẵn sàng giải bài mới!", "ai");
     };
@@ -2778,7 +3856,8 @@
         const key = $("gvh-key").value.trim();
         const model = $("gvh-model").value;
         const st = $("gvh-api-status");
-        if (!key) {
+        const xkInput = $("gvh-xk-key").value.trim();
+        if (!key && !isXk(model) && !xkInput && !xkReady()) {
             st.style.color = "#f87171";
             st.textContent = "⚠️ Vui lòng nhập API Key!";
             return;
@@ -2787,14 +3866,41 @@
         MODEL = model;
         store.set("gvh_api_key", key);
         store.set("gvh_model", model);
+        store.set("gvh_xk_key", xkInput);
+        store.set("gvh_xk_fallback", $("gvh-xk-fallback").checked ? "1" : "0");
+        if (isXk(model)) store.set("gvh_xk_pref", xkId(model));
         try {
             await testAPI();
             st.style.color = "#34d399";
-            st.textContent = "✓ Kết nối thành công với Gemini!";
+            st.textContent = "✓ Kết nối thành công với " + ((isXk(MODEL) || !API_KEY) ? "xKiro (free)" : "Gemini") + "!";
         } catch (e) {
             st.style.color = "#f87171";
             st.textContent = "❌ " + e.message;
         }
+    };
+
+    $("gvh-xk-refresh").onclick = () => {
+        const xs = $("gvh-xk-status");
+        const key = ($("gvh-xk-key").value.trim() || xkKey());
+        if (!key) { xs.style.color = "#f87171"; xs.textContent = "⚠️ Chưa có xKiro API Key."; return; }
+        xs.style.color = "#38bdf8"; xs.textContent = "🔄 Đang lấy danh sách model...";
+        gmx({
+            method: "GET", url: XKIRO_BASE + "/models", headers: { "Authorization": "Bearer " + key }, timeout: 20000,
+            onload(r) {
+                try {
+                    const d = JSON.parse(r.responseText);
+                    if (r.status < 200 || r.status >= 300) throw new Error((d && d.error && d.error.message) || ("HTTP " + r.status));
+                    const all = (d.data || d.models || []).map(m => (typeof m === "string" ? m : m && m.id)).filter(Boolean);
+                    const free = all.filter(isFreeXk);
+                    store.set("gvh_xk_models", JSON.stringify(free));
+                    xkRebuildOptions();
+                    xs.style.color = "#34d399";
+                    xs.textContent = free.length ? `✓ Có ${free.length} model free (đã thêm vào danh sách Model ở trên): ` + free.slice(0, 6).join(", ") : "ℹ️ Không thấy model free nào trong tài khoản này.";
+                } catch (e) { xs.style.color = "#f87171"; xs.textContent = "❌ " + e.message; }
+            },
+            onerror() { xs.style.color = "#f87171"; xs.textContent = "❌ Lỗi mạng khi kết nối xKiro."; },
+            ontimeout() { xs.style.color = "#f87171"; xs.textContent = "❌ xKiro phản hồi quá lâu."; }
+        }, { retries: 1, baseDelay: 1000, timeout: 20000 });
     };
 
     $("gvh-save-appearance").onclick = () => {
@@ -3228,9 +4334,10 @@
     async function autoElementImage(el) {
         const img = el.querySelector("img");
         if (img) { try { return canvasToImage(await autoImgToCanvas(img), 700); } catch (e) {} }
-        if (typeof html2canvas === "undefined") throw new Error("no html2canvas");
         let bg = [255, 255, 255, 1];
         try { bg = planBackgrounds(el)[0]; } catch (e) {}
+        try { const r = await ENG.capture(el, { bridge: false, maxScale: 1.5, crop: false }); return canvasToImage(r.canvas, 700, bg); } catch (e) {}
+        if (typeof html2canvas === "undefined") throw new Error("no html2canvas");
         const c = await html2canvas(el, { useCORS: true, allowTaint: false, backgroundColor: autoRgb(bg), scale: 1.5, logging: false });
         return canvasToImage(c, 700, bg);
     }
@@ -3321,12 +4428,166 @@
         } catch (e) { return IS_VIP; }
     }
 
+    // ===== v13.8: Ô THẢ XUỐNG (thẻ <select> + dropdown tự vẽ: phải bấm mở ô thì đáp án mới hiện ra) =====
+    const AUTO_DD_ROLE_SEL = '[role="combobox"], [aria-haspopup="listbox"], [aria-haspopup="true"], [data-toggle="dropdown"], [data-bs-toggle="dropdown"]';
+    const AUTO_OPT_SEL = '[role="option"], [role="menuitem"], li, [class*="option" i], [class*="item" i], [class*="choice" i], [data-value], [data-key]';
+    const AUTO_POP_SEL = '[role="listbox"], [role="menu"], ul, ol, [class*="dropdown-menu" i], [class*="menu" i], [class*="list" i], [class*="popup" i], [class*="panel" i], [class*="options" i]';
+    function autoIsDdToken(t) {
+        return /(^|[_-])(dropdown|select|combo|combobox|picker|chooser)([_-]|$)/i.test(t) &&
+            !/selected|select-?(all|none)|option|item|menu|list|result|popup|panel|content|icon|arrow|caret|user-?select|text-?select/i.test(t);
+    }
+    function autoFindDropdowns(area, excludeEls) {
+        const found = [];
+        const skipEls = excludeEls || [];
+        autoDocs().forEach(doc => {
+            doc.querySelectorAll("select, " + AUTO_DD_ROLE_SEL + ", [class]").forEach(el => {
+                const isSel = el.tagName === "SELECT";
+                if (!isSel) {
+                    let ok = el.matches(AUTO_DD_ROLE_SEL);
+                    if (!ok) { const c = autoClass(el); if (c) ok = c.split(/\s+/).some(autoIsDdToken); }
+                    if (!ok) return;
+                    if (el.matches("input:not([readonly]), textarea") || el.isContentEditable) return;
+                }
+                if (el.disabled || el.getAttribute("aria-disabled") === "true") return;
+                if (el.closest(AUTO_UI_SKIP) || el.closest(AUTO_NAV_SKIP)) return;
+                if (doc === document && area && !area.contains(el)) return;
+                if (skipEls.some(o => o === el || o.contains(el) || el.contains(o))) return;
+                if (!autoVisible(el)) return;
+                const r = el.getBoundingClientRect();
+                if (r.width < 24 || r.height < 14) return;
+                if (autoInNav(el)) return;
+                found.push({ el, kind: isSel ? "native" : "custom" });
+            });
+        });
+        // chỉ giữ phần tử trong cùng (không lấy cả khung bao ngoài)
+        let list = found.filter(a => !found.some(b => b !== a && a.el.contains(b.el)));
+        const card = findQuestionCard();
+        if (card) { const inCard = list.filter(d => card.contains(d.el)); if (inCard.length) list = inCard; }
+        return list.slice(0, 12);
+    }
+    function autoNativeOptions(sel) {
+        return [...sel.options].map((o, i) => ({ i, text: (o.textContent || "").replace(/\s+/g, " ").trim(), value: o.value, disabled: o.disabled }))
+            .filter(o => !o.disabled && !(o.value === "" && (o.text === "" || /^(-+|\.{2,}|chọn|select|choose|vui lòng chọn)/i.test(o.text))));
+    }
+    function autoVisibleSet(sel) {
+        const s = new Set();
+        autoDocs().forEach(d => d.querySelectorAll(sel).forEach(e => { if (!e.closest(AUTO_UI_SKIP) && autoVisible(e)) s.add(e); }));
+        return s;
+    }
+    function autoNewOptions(before, trigger) {
+        const cands = [];
+        autoDocs().forEach(d => d.querySelectorAll(AUTO_OPT_SEL).forEach(e => {
+            if (before.has(e) || e === trigger || e.contains(trigger) || e.closest(AUTO_UI_SKIP) || !autoVisible(e)) return;
+            cands.push(e);
+        }));
+        return cands.filter(e => !cands.some(o => o !== e && e.contains(o)))
+            .filter(e => { const t = autoText(e); return (t && t.length <= 200) || e.querySelector(AUTO_MATH_SEL); });
+    }
+    function autoPopupFallback(beforePop, trigger) {
+        let best = null, bestN = 0;
+        autoDocs().forEach(d => d.querySelectorAll(AUTO_POP_SEL).forEach(c => {
+            if (beforePop.has(c) || c === trigger || c.contains(trigger) || c.closest(AUTO_UI_SKIP) || !autoVisible(c)) return;
+            const kids = [...c.children].filter(k => autoVisible(k) && (autoText(k) || k.querySelector(AUTO_MATH_SEL)));
+            if (kids.length >= 2 && kids.length <= 40 && kids.length > bestN) { best = kids; bestN = kids.length; }
+        }));
+        return best || [];
+    }
+    async function autoOpenDropdown(dd) {
+        const before = autoVisibleSet(AUTO_OPT_SEL), beforePop = autoVisibleSet(AUTO_POP_SEL);
+        const read = () => { let o = autoNewOptions(before, dd.el); if (!o.length) o = autoPopupFallback(beforePop, dd.el); return o; };
+        await autoClick(dd.el);
+        let opts = [];
+        for (let t = 0; t < 9 && !opts.length; t++) { await sleep(t ? 200 : 120); opts = read(); }
+        if (!opts.length) {                      // một số ô chỉ mở bằng click gốc
+            try { dd.el.click(); } catch (e) {}
+            for (let t = 0; t < 4 && !opts.length; t++) { await sleep(200); opts = read(); }
+        }
+        return opts;
+    }
+    async function autoCloseDropdown(dd, opts) {
+        const doc = dd.el.ownerDocument, win = doc.defaultView;
+        const esc = t => new win.KeyboardEvent(t, { key: "Escape", code: "Escape", keyCode: 27, which: 27, bubbles: true, cancelable: true });
+        [dd.el, doc.activeElement, doc].forEach(x => { try { if (x) { x.dispatchEvent(esc("keydown")); x.dispatchEvent(esc("keyup")); } } catch (e) {} });
+        await sleep(180);
+        if (opts && opts.some(autoVisible)) { await autoClick(dd.el); await sleep(220); }
+    }
+    function autoDdContext(el, k) {
+        try {
+            let p = el.parentElement, hops = 0;
+            while (p && hops < 4 && autoText(p).length < 20) { p = p.parentElement; hops++; }
+            if (!p) return "";
+            const path = [];
+            for (let n = el; n && n !== p; n = n.parentNode) path.unshift([...n.parentNode.childNodes].indexOf(n));
+            const c = p.cloneNode(true);
+            let t = c;
+            for (const idx of path) t = t && t.childNodes[idx];
+            if (t && t.parentNode) t.parentNode.replaceChild(c.ownerDocument.createTextNode(` ⟦ô ${k}⟧ `), t);
+            c.querySelectorAll('[role="listbox"], [role="menu"], [role="option"], select, option, ul.menu, [class*="dropdown-menu" i]').forEach(n => n.remove());
+            return autoText(c).slice(0, 260);
+        } catch (e) { return ""; }
+    }
+    function autoDdCurrent(dd) {
+        try {
+            if (dd.kind === "native") { const o = dd.el.options[dd.el.selectedIndex]; return o ? (o.textContent || "").replace(/\s+/g, " ").trim() : ""; }
+            return autoText(dd.el).slice(0, 60);
+        } catch (e) { return ""; }
+    }
+    // Mở lần lượt từng ô, đọc danh sách lựa chọn rồi đóng lại
+    async function autoScanDropdowns(dds, onStatus) {
+        const info = [];
+        for (let i = 0; i < dds.length; i++) {
+            if (autoStopFlag) break;
+            const dd = dds[i];
+            onStatus(`🔽 Đang mở ô thả xuống ${i + 1}/${dds.length} để đọc các lựa chọn...`);
+            let options = [];
+            if (dd.kind === "native") options = autoNativeOptions(dd.el).map(o => ({ text: o.text, ref: o }));
+            else {
+                const els = await autoOpenDropdown(dd);
+                options = els.slice(0, 30).map(e => ({ text: autoText(e) }));
+                await autoCloseDropdown(dd, els);
+            }
+            if (options.length) info.push({ dd, options, context: autoDdContext(dd.el, info.length + 1), current: autoDdCurrent(dd) });
+        }
+        return info;
+    }
+    function autoDdIndex(v, options) {
+        const s = String(v === undefined || v === null ? "" : v).trim();
+        if (/^\d+$/.test(s)) { const n = parseInt(s, 10); return n >= 1 && n <= options.length ? n - 1 : -1; }
+        const norm = x => String(x || "").replace(/\s+/g, " ").trim().toLowerCase();
+        return options.findIndex(o => norm(o.text) === norm(s));
+    }
+    async function autoPickDropdown(d, idx) {
+        const want = d.options[idx];
+        if (d.dd.kind === "native") {
+            const sel = d.dd.el, o = sel.options[want.ref.i];
+            if (!o) return false;
+            const win = sel.ownerDocument.defaultView;
+            try { sel.focus(); } catch (e) {}
+            const setter = Object.getOwnPropertyDescriptor(win.HTMLSelectElement.prototype, "value");
+            if (setter && setter.set) setter.set.call(sel, o.value); else sel.value = o.value;
+            o.selected = true;
+            ["input", "change"].forEach(t => sel.dispatchEvent(new win.Event(t, { bubbles: true })));
+            return sel.selectedIndex === want.ref.i;
+        }
+        const els = await autoOpenDropdown(d.dd);
+        if (!els.length) return false;
+        let target = els.length === d.options.length ? els[idx] : null;
+        if (!target && want.text) target = els.find(e => autoText(e) === want.text) || null;
+        if (!target) { await autoCloseDropdown(d.dd, els); return false; }
+        autoMark(target);
+        await autoClick(target);
+        await sleep(250);
+        if (els.some(autoVisible)) await autoCloseDropdown(d.dd, els);
+        return true;
+    }
+
     async function autoSolveOnce(ev, dry, fresh, onStatus, onRetry) {
         onStatus("🎯 Đang tìm các ô đáp án trên màn hình...");
         const area = findMainContentArea();
         const group = autoFindOptionGroup(area);
         const inputs = autoFindTextInputs(area);
-        if (!group && !inputs.length) throw new Error(`Không tìm thấy ô đáp án nào trên trang (đã xét ${autoDebug.cands} thẻ). Hãy cuộn tới phần câu hỏi rồi thử lại.`);
+        const ddFound = autoFindDropdowns(area, group ? group.els : []);
+        if (!group && !inputs.length && !ddFound.length) throw new Error(`Không tìm thấy ô đáp án / ô nhập / ô thả xuống nào trên trang (đã xét ${autoDebug.cands} thẻ). Hãy cuộn tới phần câu hỏi rồi thử lại.`);
 
         let qText = (fresh ? "" : $("gvh-question").value.trim()) || extractPageText(area || document.body);
         qText = qText.slice(0, 5000);
@@ -3342,6 +4603,8 @@
             try { const r = await captureWholePage(onStatus); qImg = canvasToImage(r.canvas, 2400); } catch (e) {}
         }
 
+        let ddInfo = [];
+        if (ddFound.length) { try { ddInfo = await autoScanDropdowns(ddFound, onStatus); } catch (e) { console.warn("[gvh] đọc ô thả xuống lỗi:", e); } }
         const parts = [{ text: "ĐỀ BÀI (chữ đọc từ trang, có thể thiếu công thức dạng ảnh):\n" + (qText || "(không có chữ, xem ảnh)") }];
         if (qImg) { parts.push({ text: "ẢNH CHỤP ĐỀ:" }); parts.push({ inline_data: { mime_type: qImg.mime_type, data: qImg.data } }); }
         const optInfo = [];
@@ -3364,7 +4627,13 @@
         if (inputs.length) {
             parts.push({ text: "\nCÁC Ô NHẬP ĐÁP ÁN (đánh số theo thứ tự):\n" + inputs.map((el, i) => `{${i + 1}} ${autoHint(el) || "(ô nhập)"}`).join("\n") });
         }
-        parts.push({ text: `\nHãy giải bài THẬT CẨN THẬN rồi trả về DUY NHẤT một JSON dạng (giữ đúng thứ tự các trường):\n{"work":"lời giải từng bước, đủ phép tính","check":"kiểm tra lại bằng cách khác và kết quả kiểm tra","choices":[số thứ tự các lựa chọn ĐÚNG],"inputs":{"1":"giá trị ô nhập 1"},"note":"giải thích rất ngắn (tối đa 25 từ)"}\n- Phải điền "work" và "check" xong rồi mới quyết định "choices"/"inputs". Nếu bước kiểm tra cho kết quả khác thì giải lại và sửa cho đến khi hai cách khớp nhau.\n- Với câu chọn đáp án: so sánh với TỪNG phương án, loại trừ các phương án sai trước khi chọn.\n- Nếu đề thiếu dữ kiện / ảnh không rõ / không chắc chắn: để "choices" là [] và "inputs" là {} và ghi lý do vào "note", KHÔNG đoán bừa.\n- Câu chọn 1 đáp án: "choices" có đúng 1 số. Câu chọn nhiều đáp án: liệt kê tất cả đáp án đúng.\n- Câu điền kết quả: để "choices" là [] và điền "inputs" theo số thứ tự ô nhập; viết số/chữ đúng định dạng đề yêu cầu, không kèm đơn vị nếu ô đã có sẵn đơn vị.\n- Nếu không có lựa chọn thì "choices" là [], nếu không có ô nhập thì "inputs" là {}.` });
+        if (ddInfo.length) {
+            parts.push({ text: "\nCÁC Ô THẢ XUỐNG (mỗi ô mở ra một danh sách riêng, phải chọn ĐÚNG MỘT lựa chọn cho mỗi ô; ⟦ô k⟧ đánh dấu vị trí ô trong đề):" });
+            ddInfo.forEach((d, i) => {
+                parts.push({ text: `<${i + 1}> ngữ cảnh: ${d.context || "(không rõ)"}${d.current ? " | đang hiển thị: " + d.current : ""}\n` + d.options.map((o, j) => `   (${j + 1}) ${o.text || "(không có chữ)"}`).join("\n") });
+            });
+        }
+        parts.push({ text: `\nHãy giải bài THẬT CẨN THẬN rồi trả về DUY NHẤT một JSON dạng (giữ đúng thứ tự các trường):\n{"work":"lời giải từng bước, đủ phép tính","check":"kiểm tra lại bằng cách khác và kết quả kiểm tra","choices":[số thứ tự các lựa chọn ĐÚNG],"inputs":{"1":"giá trị ô nhập 1"},"dropdowns":{"1":số thứ tự lựa chọn của ô thả xuống 1},"note":"giải thích rất ngắn (tối đa 25 từ)"}\n- Phải điền "work" và "check" xong rồi mới quyết định "choices"/"inputs". Nếu bước kiểm tra cho kết quả khác thì giải lại và sửa cho đến khi hai cách khớp nhau.\n- Với câu chọn đáp án: so sánh với TỪNG phương án, loại trừ các phương án sai trước khi chọn.\n- Nếu đề thiếu dữ kiện / ảnh không rõ / không chắc chắn: để "choices" là [] và "inputs" là {} và ghi lý do vào "note", KHÔNG đoán bừa.\n- Câu chọn 1 đáp án: "choices" có đúng 1 số. Câu chọn nhiều đáp án: liệt kê tất cả đáp án đúng.\n- Câu điền kết quả: để "choices" là [] và điền "inputs" theo số thứ tự ô nhập; viết số/chữ đúng định dạng đề yêu cầu, không kèm đơn vị nếu ô đã có sẵn đơn vị.\n- Câu có Ô THẢ XUỐNG: điền "dropdowns" theo số ô <k>, giá trị là SỐ THỨ TỰ (1,2,3...) của lựa chọn đúng trong danh sách của chính ô đó; mỗi ô chọn đúng 1 lựa chọn, cân nhắc cả ngữ cảnh xung quanh ô.\n- Nếu không có lựa chọn thì "choices" là [], nếu không có ô nhập thì "inputs" là {}, nếu không có ô thả xuống thì "dropdowns" là {}.` });
 
         onStatus("🧠 Gemini đang giải bài...");
         const raw = await autoAskGemini(parts, onRetry);
@@ -3399,6 +4668,24 @@
                 if (dry) { report.push(`Ô nhập ${k}: ${v} — gợi ý (chưa điền)`); continue; }
                 autoFill(el, String(v).trim());
                 report.push(`Ô nhập ${k}: đã điền "${String(v).trim()}"`);
+            }
+        }
+
+        const dv = res.dropdowns;
+        if (dv && ddInfo.length) {
+            const entries = Array.isArray(dv) ? dv.map((v, i) => [String(i + 1), v]) : Object.entries(dv);
+            for (const [k, v] of entries) {
+                if (autoStopFlag) throw new Error("Đã dừng theo yêu cầu.");
+                const d = ddInfo[parseInt(k, 10) - 1];
+                if (!d) continue;
+                const idx = autoDdIndex(v, d.options);
+                if (idx < 0) continue;
+                const label = (d.options[idx].text || "(không có chữ)").slice(0, 60);
+                autoMark(d.dd.el);
+                if (dry) { report.push(`Ô thả xuống ${k}: "${label}" — gợi ý (chưa chọn)`); continue; }
+                const ok = await autoPickDropdown(d, idx);
+                report.push(`Ô thả xuống ${k}: ${ok ? "đã chọn" : "KHÔNG chọn được"} "${label}"`);
+                await sleep(200);
             }
         }
 
@@ -3478,7 +4765,8 @@
             const inputs = autoFindTextInputs(area);
             const opts = group ? group.els.map(e => autoText(e)).join("|") : "";
             const q = String(extractPageText(area || document.body) || "").replace(/\d{1,2}\s*:\s*\d{2}(\s*:\s*\d{2})?/g, "").replace(/\s+/g, " ").slice(0, 300);
-            return q + "##" + opts + "##" + inputs.length;
+            let ddn = 0; try { ddn = autoFindDropdowns(area, group ? group.els : []).length; } catch (e) {}
+            return q + "##" + opts + "##" + inputs.length + "##" + ddn;
         } catch (e) { return ""; }
     }
 
@@ -3536,7 +4824,7 @@
             return;
         }
         if (autoBusy || ocrBusy) { alert("Đang xử lý, vui lòng đợi..."); return; }
-        if (!API_KEY) { addMessage("❌ Vui lòng nhập API Key trong phần tab '🔑 API Key'.", "error"); return; }
+        if (!hasAIKey()) { addMessage("❌ Vui lòng nhập API Key trong phần tab '🔑 API Key'.", "error"); return; }
         autoBusy = true; ocrBusy = true;
         const autoBtn = $("gvh-auto"), st = $("gvh-status");
         autoBtn.disabled = true;
@@ -3576,7 +4864,7 @@
             return;
         }
         if (autoBusy || ocrBusy) { alert("Đang xử lý, vui lòng đợi..."); return; }
-        if (!API_KEY) { addMessage("❌ Vui lòng nhập API Key trong phần tab '🔑 API Key'.", "error"); return; }
+        if (!hasAIKey()) { addMessage("❌ Vui lòng nhập API Key trong phần tab '🔑 API Key'.", "error"); return; }
         if (store.get("gvh_auto_click", "1") === "0") { addMessage("⚠️ Hãy bật 'Tự bấm chọn đáp án' trong tab Setting trước khi dùng 🚀 Tự làm tất cả.", "error"); return; }
         if (!autoFlag("gvh_auto_confirm")) { addMessage("⚠️ 🚀 cần bật 'tự bấm Xác nhận' trong tab Setting (Violympic tự sang câu sau khi xác nhận).", "error"); return; }
         const max = Math.max(1, Math.min(200, parseInt(store.get("gvh_auto_max", "30"), 10) || 30));
