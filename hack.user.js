@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name        toolkit cheat engine
 // @namespace   local.gemini.vio.redesigned.ultra
-// @version     13.9
+// @version     2.0
 // @description big update
 // @match       https://vio.edu.vn/*
 // @match       https://www.vio.edu.vn/*
@@ -15,8 +15,8 @@
 // @grant       GM_deleteValue
 // @grant       GM_info
 // @grant       GM_openInTab
-// @updateURL   https://raw.githubusercontent.com/zzbinzee06-dev/hack-vioedu/refs/heads/main/hack.user.js
-// @downloadURL https://raw.githubusercontent.com/zzbinzee06-dev/hack-vioedu/refs/heads/main/hack.user.js
+// @updateURL   https://github.com/zzbinzee06-dev/hack-vioedu/raw/refs/heads/main/hack.user.js
+// @downloadURL https://github.com/zzbinzee06-dev/hack-vioedu/raw/refs/heads/main/hack.user.js
 // @connect     generativelanguage.googleapis.com
 // @connect     firebasedatabase.app
 // @connect     *
@@ -1114,7 +1114,7 @@ const GVH_ENGINE = (function () {
     const MASTER_HASH = "112da6872bacd59423b535f3a1e55c7530330cfdcdb16745ed6a7a5b12c95cf4";
 
     // ===== PHIÊN BẢN & CẬP NHẬT TỪ XA =====
-    const FALLBACK_VERSION = "13.9";
+    const FALLBACK_VERSION = "2.0";
     const CURRENT_VERSION = (typeof GM_info !== "undefined" && GM_info.script && GM_info.script.version) || FALLBACK_VERSION;
     // Link tải bản mới (đặt cố định trong script, KHÔNG lấy từ Firebase để tránh bị kẻ xấu đổi link).
     const UPDATE_URL = "https://github.com/zzbinzee06-dev/hack-vioedu/raw/refs/heads/main/hack.user.js";
@@ -1204,23 +1204,24 @@ const GVH_ENGINE = (function () {
     let MODEL = store.get("gvh_model", "gemini-3.5-flash-lite");
     // ===== v13.9: xKiro (cổng AI chuẩn OpenAI) — CHỈ dùng model MIỄN PHÍ =====
     const XKIRO_BASE = "https://api.xkiro.com/v1";
-    const XKIRO_DEFAULT_KEY = "sk-xt-1cd9b39fba07955d23fcff981e0c72eb6a49cc16e89e4e2e";   // key mặc định (mỗi người có thể nhập key riêng ở tab 🔑 API Key)
-    const XK_DEFAULT_MODELS = ["qwen/qwen3.7-flash:free", "stealth/ox-alpha-free"];
+    const XK_DEFAULT_MODELS = ["qwen/qwen3.7-flash:free"];
     const isXk = m => typeof m === "string" && m.indexOf("xkiro:") === 0;
     const xkId = m => String(m).slice(6);
     const isFreeXk = id => /free/i.test(String(id || ""));                                   // chỉ model có chữ "free"
-    const xkKey = () => String(store.get("gvh_xk_key", "") || XKIRO_DEFAULT_KEY || "").trim();
+    const isOkXk = id => isFreeXk(id) && /flash|lite|fast|mini|turbo|instant/i.test(String(id));   // free + loại NHANH (flash/lite/mini...)
+    const xkShort = id => String(id).split("/").pop().replace(/[:\-]free$/i, "");
+    const xkKey = () => String(store.get("gvh_xk_key", "") || "").trim();           // key do từng người tự nhập (script KHÔNG chứa sẵn key nào)
     const xkReady = () => !!xkKey();
     const xkFallbackOn = () => store.get("gvh_xk_fallback", "1") !== "0";
-    const xkPrefModel = () => { const m = store.get("gvh_xk_pref", XK_DEFAULT_MODELS[0]); return isFreeXk(m) ? m : XK_DEFAULT_MODELS[0]; };
+    const xkPrefModel = () => { const m = store.get("gvh_xk_pref", XK_DEFAULT_MODELS[0]); return isOkXk(m) ? m : XK_DEFAULT_MODELS[0]; };
     const hasAIKey = () => !!API_KEY || xkReady();
     function xkStoredModels() { try { const l = JSON.parse(store.get("gvh_xk_models", "[]")); return Array.isArray(l) ? l : []; } catch (e) { return []; } }
 
-    function requestXkiro(prompt, image, id, onRetry, opts = {}) {
+    function requestXkiroOne(prompt, image, id, onRetry, opts = {}) {
         return new Promise((resolve, reject) => {
             if (!isFreeXk(id)) { reject(new Error("Chỉ cho phép model MIỄN PHÍ của xKiro (tên model có chữ 'free').")); return; }
             const key = xkKey();
-            if (!key) { reject(new Error("Chưa có xKiro API Key.")); return; }
+            if (!key) { reject(new Error("Chưa có xKiro API Key — nhập ở tab 🔑 API Key.")); return; }
             const parts = opts.parts ? opts.parts.slice() : [{ text: prompt }];
             const imgList = opts.parts ? [] : (opts.images || (image ? [image] : []));
             imgList.forEach(im => { if (im && im.data && im.mime_type) parts.push({ inline_data: { mime_type: im.mime_type, data: im.data } }); });
@@ -1245,7 +1246,7 @@ const GVH_ENGINE = (function () {
                             const msg = (data && data.error && (data.error.message || data.error)) || (data && data.message) || ("Lỗi HTTP " + r.status);
                             let er;
                             if (r.status === 401 || r.status === 403) er = new Error("xKiro API Key sai hoặc hết hạn.");
-                            else if (r.status === 429) er = new Error("xKiro đã hết lượt / bị giới hạn tốc độ, thử lại sau.");
+                            else if (r.status === 429) er = new Error("xKiro đã hết lượt / bị giới hạn tốc độ (" + String(msg).slice(0, 120) + ").");
                             else er = new Error("xKiro: " + String(msg).slice(0, 200));
                             er.status = r.status;
                             if (r.status >= 500) er.overloaded = true;
@@ -1272,13 +1273,29 @@ const GVH_ENGINE = (function () {
         });
     }
 
+    // Một model free bị chặn (429/quá tải) thì thử lần lượt các model free khác; key sai (401/403) thì dừng ngay
+    async function requestXkiro(prompt, image, id, onRetry, opts = {}) {
+        const ids = [id].concat(XK_DEFAULT_MODELS.concat(xkStoredModels()).filter(m => isOkXk(m) && m !== id)).slice(0, 4);
+        let firstErr = null;
+        for (let i = 0; i < ids.length; i++) {
+            try { return await requestXkiroOne(prompt, image, ids[i], i ? null : onRetry, opts); }
+            catch (e) {
+                if (!firstErr) firstErr = e;
+                const retryable = e && (e.status === 429 || e.overloaded);
+                if (!retryable || i === ids.length - 1) { if (firstErr !== e && retryable) firstErr.message += ` (đã thử ${ids.length} model free, đều bị chặn)`; throw (retryable ? firstErr : e); }
+                console.info("[gvh] xKiro " + ids[i] + " lỗi (" + e.message + ") -> thử " + ids[i + 1]);
+            }
+        }
+        throw firstErr;
+    }
+
     function xkRebuildOptions() {
         const g = document.getElementById("gvh-xk-group"), sel = document.getElementById("gvh-model");
         if (!g || !sel) return;
         const cur = sel.value;
-        const ids = [...new Set(XK_DEFAULT_MODELS.concat(xkStoredModels()))].filter(isFreeXk);
+        const ids = [...new Set(XK_DEFAULT_MODELS.concat(xkStoredModels()))].filter(isOkXk);
         while (g.firstChild) g.removeChild(g.firstChild);
-        ids.forEach(id => { const o = document.createElement("option"); o.value = "xkiro:" + id; o.textContent = "xKiro · " + id + " (free)"; g.appendChild(o); });
+        ids.forEach(id => { const o = document.createElement("option"); o.value = "xkiro:" + id; o.textContent = "⚡ xKiro · " + xkShort(id); g.appendChild(o); });
         if (cur) sel.value = cur;
     }
 
@@ -1740,7 +1757,7 @@ const GVH_ENGINE = (function () {
         <div id="tab-chat" class="gvh-tab-content active">
             <div id="gvh-messages">
                 <div class="gvh-msg gvh-ai">
-⚡ THÔNG TIN PHIÊN BẢN (v13.9) ⚡<br><br>• <b>🆓 Thêm xKiro (chỉ model MIỄN PHÍ)</b> vào phần AI: chọn trong mục Model (nhóm 🆓 xKiro), hoặc để dự phòng — khi Gemini hết lượt/quá tải script tự chuyển sang xKiro free. Chưa có key Gemini vẫn dùng được. Nút 🔄 trong tab API Key lấy danh sách model free mới nhất. Script chặn mọi model không có chữ free.<br><br><b>Bản v13.8:</b><br>• <b>🎯 Tự chọn / 🚀 Tự làm tất cả giờ làm được câu dạng Ô THẢ XUỐNG</b> (phải bấm mở ô thì đáp án mới hiện): hỗ trợ thẻ select thường và dropdown tự vẽ (menu bật ra ở chỗ khác trong trang cũng được). Script tự mở từng ô để đọc danh sách lựa chọn, gửi cho Gemini kèm ngữ cảnh quanh ô, rồi mở lại và bấm chọn đúng đáp án. Alt+bấm chỉ đánh dấu ô, không chọn.<br><br><b>Bản v13.7:</b><br>• <b>📸 Chụp bài / 🔍 Quét đề: động cơ chụp hoàn toàn mới (hết ảnh trắng).</b> Script dựng một <b>bản sao</b> của đề với style, ảnh, font đã nhúng sẵn rồi vẽ bằng nhiều cách thay thế nhau (SVG của trình duyệt → html2canvas → chụp trực tiếp → nền đảo màu), ảnh nào trắng/đơn sắc/bị chặn thì tự bỏ và thử cách kế tiếp.<br>• Sửa các nguyên nhân hay gây ảnh trắng: màu CSS hiện đại (oklch, lab, color-mix) làm html2canvas lỗi; ảnh khác nguồn (CORS) được tải qua tiện ích; ảnh nền CSS; pseudo-element (::before/::after); chữ gradient trong suốt; Shadow DOM; iframe cùng nguồn; canvas/SVG; ô tick/ô nhập; khung cuộn bên trong.<br>• <b>🔍 Quét đề đọc thẳng ảnh trong đề</b> (img, canvas, svg) gửi Gemini mà <b>không cần chụp màn hình</b> — dùng khi chụp hỏng. Ảnh quá dài tự cắt lát có chồng lấn rồi ghép lại; OCR trả về trống tự thử lại; chữ trong iframe khác nguồn (nếu chạy được script) cũng được lấy qua cầu nối an toàn chỉ cho tên miền Vio/OLM.<br>• 📸 hỏng hoàn toàn vẫn <b>dựng lại ảnh từ chữ + hình</b> trong đề để đính kèm; thông báo lỗi nêu rõ cách nào hỏng vì sao.<br><br><b>Bản v13.6:</b><br>• <b>🔍 Quét đề chỉ quét đúng khung câu hỏi</b> (không quét tab, menu, tên tài khoản...): đề + các đáp án A, B, C, D. OCR cũng chỉ chụp khung câu hỏi.<br>• Sửa lỗi 🎯/🚀 nhận nhầm thanh menu (Vào thi, Thành tích...) thành ô đáp án.<br>• <b>Chụp toàn trang nhưng tự cắt đúng vùng đề:</b> sau khi chụp cả trang, script đo vị trí chữ/ảnh/ô nhập của đề rồi cắt bỏ khoảng trắng thừa, header và footer, nên đề không bị thu nhỏ khi trang rất dài.<br>• <b>Không cần bài nằm trọn trong màn hình nữa:</b> 📸 Chụp bài, 🔍 Quét đề (OCR), 🎯 Tự chọn và 🚀 Tự làm tất cả đều chụp/quét <b>toàn trang</b> (kể cả phần phải cuộn, khung cuộn bên trong) và tìm đáp án cả khi chúng nằm ngoài khung nhìn. Alt + bấm 📸: chỉ chụp vùng đề; Shift + bấm 📸: chụp thẳng tab (chỉ lấy phần đang hiển thị).<br>• <b>Nâng cấp animation:</b> panel mở nảy mượt, chuyển tab trượt + các khối hiện lần lượt, tin nhắn trượt từ hai bên, bong bóng đang xử lý có vòng quay + vệt sáng, nút có vệt sáng quét và gợn sóng khi bấm, thanh sáng chạy dưới header, nút nổi lơ lửng, hộp mở khóa rung khi nhập sai, ghi chú trượt đi khi xóa. Tab 🎨 Giao Diện có mục <b>🎬 Hiệu ứng chuyển động</b> để tắt bớt cho máy yếu (tự tắt theo cài đặt "giảm chuyển động" của hệ điều hành).<br>• <b>Sửa Quét đề / Chụp bài / OCR:</b> không còn làm mất số đứng riêng và công thức KaTeX bị lặp chữ; tự OCR khi đề có ảnh/hình; OCR không dùng chế độ suy nghĩ (nhanh hơn) và tự đổi model khi quá tải; lỗi OCR không làm mất phần chữ đã quét; chụp toàn trang hết bị trắng với trang nền tối; chụp tab tự ẩn panel và không còn bị ảnh đen.<br>
+⚡ THÔNG TIN PHIÊN BẢN (v2.0) ⚡<br><br>• Danh sách xKiro rút gọn: chỉ giữ model free + nhanh, tên ngắn (ví dụ ⚡ qwen3.7-flash). xKiro bị giới hạn lượt thì tự thử model nhanh khác và hiện rõ lời nhắn của xKiro.<br><br><b>Bản v13.9–13.10:</b><br>• <b>🆓 Thêm xKiro (chỉ model MIỄN PHÍ)</b> vào phần AI: chọn trong mục Model (nhóm 🆓 xKiro), hoặc để dự phòng — khi Gemini hết lượt/quá tải script tự chuyển sang xKiro free. Chưa có key Gemini thì nhập key xKiro của bạn là dùng được. Nút 🔄 trong tab API Key lấy danh sách model free mới nhất. Script chặn mọi model không có chữ free.<br><br><b>Bản v13.8:</b><br>• <b>🎯 Tự chọn / 🚀 Tự làm tất cả giờ làm được câu dạng Ô THẢ XUỐNG</b> (phải bấm mở ô thì đáp án mới hiện): hỗ trợ thẻ select thường và dropdown tự vẽ (menu bật ra ở chỗ khác trong trang cũng được). Script tự mở từng ô để đọc danh sách lựa chọn, gửi cho Gemini kèm ngữ cảnh quanh ô, rồi mở lại và bấm chọn đúng đáp án. Alt+bấm chỉ đánh dấu ô, không chọn.<br><br><b>Bản v13.7:</b><br>• <b>📸 Chụp bài / 🔍 Quét đề: động cơ chụp hoàn toàn mới (hết ảnh trắng).</b> Script dựng một <b>bản sao</b> của đề với style, ảnh, font đã nhúng sẵn rồi vẽ bằng nhiều cách thay thế nhau (SVG của trình duyệt → html2canvas → chụp trực tiếp → nền đảo màu), ảnh nào trắng/đơn sắc/bị chặn thì tự bỏ và thử cách kế tiếp.<br>• Sửa các nguyên nhân hay gây ảnh trắng: màu CSS hiện đại (oklch, lab, color-mix) làm html2canvas lỗi; ảnh khác nguồn (CORS) được tải qua tiện ích; ảnh nền CSS; pseudo-element (::before/::after); chữ gradient trong suốt; Shadow DOM; iframe cùng nguồn; canvas/SVG; ô tick/ô nhập; khung cuộn bên trong.<br>• <b>🔍 Quét đề đọc thẳng ảnh trong đề</b> (img, canvas, svg) gửi Gemini mà <b>không cần chụp màn hình</b> — dùng khi chụp hỏng. Ảnh quá dài tự cắt lát có chồng lấn rồi ghép lại; OCR trả về trống tự thử lại; chữ trong iframe khác nguồn (nếu chạy được script) cũng được lấy qua cầu nối an toàn chỉ cho tên miền Vio/OLM.<br>• 📸 hỏng hoàn toàn vẫn <b>dựng lại ảnh từ chữ + hình</b> trong đề để đính kèm; thông báo lỗi nêu rõ cách nào hỏng vì sao.<br><br><b>Bản v13.6:</b><br>• <b>🔍 Quét đề chỉ quét đúng khung câu hỏi</b> (không quét tab, menu, tên tài khoản...): đề + các đáp án A, B, C, D. OCR cũng chỉ chụp khung câu hỏi.<br>• Sửa lỗi 🎯/🚀 nhận nhầm thanh menu (Vào thi, Thành tích...) thành ô đáp án.<br>• <b>Chụp toàn trang nhưng tự cắt đúng vùng đề:</b> sau khi chụp cả trang, script đo vị trí chữ/ảnh/ô nhập của đề rồi cắt bỏ khoảng trắng thừa, header và footer, nên đề không bị thu nhỏ khi trang rất dài.<br>• <b>Không cần bài nằm trọn trong màn hình nữa:</b> 📸 Chụp bài, 🔍 Quét đề (OCR), 🎯 Tự chọn và 🚀 Tự làm tất cả đều chụp/quét <b>toàn trang</b> (kể cả phần phải cuộn, khung cuộn bên trong) và tìm đáp án cả khi chúng nằm ngoài khung nhìn. Alt + bấm 📸: chỉ chụp vùng đề; Shift + bấm 📸: chụp thẳng tab (chỉ lấy phần đang hiển thị).<br>• <b>Nâng cấp animation:</b> panel mở nảy mượt, chuyển tab trượt + các khối hiện lần lượt, tin nhắn trượt từ hai bên, bong bóng đang xử lý có vòng quay + vệt sáng, nút có vệt sáng quét và gợn sóng khi bấm, thanh sáng chạy dưới header, nút nổi lơ lửng, hộp mở khóa rung khi nhập sai, ghi chú trượt đi khi xóa. Tab 🎨 Giao Diện có mục <b>🎬 Hiệu ứng chuyển động</b> để tắt bớt cho máy yếu (tự tắt theo cài đặt "giảm chuyển động" của hệ điều hành).<br>• <b>Sửa Quét đề / Chụp bài / OCR:</b> không còn làm mất số đứng riêng và công thức KaTeX bị lặp chữ; tự OCR khi đề có ảnh/hình; OCR không dùng chế độ suy nghĩ (nhanh hơn) và tự đổi model khi quá tải; lỗi OCR không làm mất phần chữ đã quét; chụp toàn trang hết bị trắng với trang nền tối; chụp tab tự ẩn panel và không còn bị ảnh đen.<br>
 • Sửa giao diện: các nút chức năng (Giải bài, Quét đề, Chụp bài, Tự chọn, Tự làm tất cả, Web...) và thanh tab <b>không còn bị cắt chữ</b>, tự xuống dòng khi hết chỗ.<br>
 • <b>🎯 Tự chọn</b> giờ có thể tự bấm nút <b>Xác nhận</b> rồi sang <b>câu tiếp theo</b>. Thêm nút <b>🚀 Tự làm tất cả</b> (VIP/Admin): tự giải – xác nhận – chuyển câu liên tục, bấm lần nữa để dừng. Script <b>không bao giờ tự bấm Nộp bài / Kết thúc</b>. Chỉnh chữ trên nút ở Setting nếu trang dùng tên nút khác.<br>
 • Thêm <b>🧠 Chế độ suy nghĩ kỹ</b> (tab API Key): AI suy luận sâu, giải từng bước và <b>tự kiểm tra lại</b> đáp án trước khi trả lời. Prompt giải bài được viết lại để bắt lỗi bẫy đề, đơn vị, làm tròn.<br>
@@ -1828,20 +1845,19 @@ const GVH_ENGINE = (function () {
                         <option value="gemini-3.5-flash">Gemini 3.5 Flash (5 lần/ngày)</option>
                         <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash Lite (500 lần/ngày - Khuyên dùng)</option>
                         <option value="gemini-3.1-flash-lite">Gemini 3.1 Flash Lite (500 lần/ngày)</option>
-                        <optgroup label="🆓 xKiro (chỉ model miễn phí)" id="gvh-xk-group">
-                            <option value="xkiro:qwen/qwen3.7-flash:free">xKiro · qwen/qwen3.7-flash:free (free)</option>
-                            <option value="xkiro:stealth/ox-alpha-free">xKiro · stealth/ox-alpha-free (free)</option>
+                        <optgroup label="🆓 xKiro (free · nhanh)" id="gvh-xk-group">
+                            <option value="xkiro:qwen/qwen3.7-flash:free">⚡ xKiro · qwen3.7-flash</option>
                         </optgroup>
                     </select>
                 </div>
                 <div class="gvh-setting-group">
                     <span class="gvh-label">🆓 xKiro — model MIỄN PHÍ (dự phòng khi Gemini hết lượt)</span>
-                    <input id="gvh-xk-key" type="password" placeholder="Để trống = dùng key xKiro có sẵn trong script">
+                    <input id="gvh-xk-key" type="password" placeholder="Dán key xKiro của bạn vào đây">
                     <label style="display:flex; gap:8px; align-items:center; font-size:12.5px; color:#cbd5e1; cursor:pointer; margin-top:8px;">
                         <input type="checkbox" id="gvh-xk-fallback"> Tự chuyển sang xKiro khi Gemini hết lượt / quá tải
                     </label>
                     <button id="gvh-xk-refresh" class="gvh-secondary" style="margin-top:8px;">🔄 Lấy danh sách model free từ xKiro</button>
-                    <div id="gvh-xk-status" style="font-size:11px; color:#94a3b8; margin-top:6px; line-height:1.5;">Chỉ dùng model có chữ "free". Model free thường không đọc được ảnh nên OCR ảnh vẫn ưu tiên Gemini.</div>
+                    <div id="gvh-xk-status" style="font-size:11px; color:#94a3b8; margin-top:6px; line-height:1.5;">Chỉ giữ model FREE và loại NHANH (flash / lite / mini...). Model free thường không đọc được ảnh nên OCR ảnh vẫn ưu tiên Gemini.</div>
                 </div>
                 <div class="gvh-setting-group">
                     <span class="gvh-label">🧠 Chế độ suy nghĩ kỹ</span>
@@ -3882,7 +3898,7 @@ const GVH_ENGINE = (function () {
     $("gvh-xk-refresh").onclick = () => {
         const xs = $("gvh-xk-status");
         const key = ($("gvh-xk-key").value.trim() || xkKey());
-        if (!key) { xs.style.color = "#f87171"; xs.textContent = "⚠️ Chưa có xKiro API Key."; return; }
+        if (!key) { xs.style.color = "#f87171"; xs.textContent = "⚠️ Hãy dán key xKiro của bạn vào ô trên rồi bấm lại."; return; }
         xs.style.color = "#38bdf8"; xs.textContent = "🔄 Đang lấy danh sách model...";
         gmx({
             method: "GET", url: XKIRO_BASE + "/models", headers: { "Authorization": "Bearer " + key }, timeout: 20000,
@@ -3891,11 +3907,11 @@ const GVH_ENGINE = (function () {
                     const d = JSON.parse(r.responseText);
                     if (r.status < 200 || r.status >= 300) throw new Error((d && d.error && d.error.message) || ("HTTP " + r.status));
                     const all = (d.data || d.models || []).map(m => (typeof m === "string" ? m : m && m.id)).filter(Boolean);
-                    const free = all.filter(isFreeXk);
+                    const free = all.filter(isOkXk);
                     store.set("gvh_xk_models", JSON.stringify(free));
                     xkRebuildOptions();
                     xs.style.color = "#34d399";
-                    xs.textContent = free.length ? `✓ Có ${free.length} model free (đã thêm vào danh sách Model ở trên): ` + free.slice(0, 6).join(", ") : "ℹ️ Không thấy model free nào trong tài khoản này.";
+                    xs.textContent = free.length ? `✓ Có ${free.length} model free + nhanh (đã thêm vào danh sách Model ở trên): ` + free.slice(0, 6).map(xkShort).join(", ") : "ℹ️ Không thấy model free + nhanh nào trong tài khoản này.";
                 } catch (e) { xs.style.color = "#f87171"; xs.textContent = "❌ " + e.message; }
             },
             onerror() { xs.style.color = "#f87171"; xs.textContent = "❌ Lỗi mạng khi kết nối xKiro."; },
