@@ -15,8 +15,8 @@
 // @grant       GM_deleteValue
 // @grant       GM_info
 // @grant       GM_openInTab
-// @updateURL   https://github.com/zzbinzee06-dev/hack-vioedu/raw/refs/heads/main/hack.user.js
-// @downloadURL https://github.com/zzbinzee06-dev/hack-vioedu/raw/refs/heads/main/hack.user.js
+// @updateURL   https://github.com/zzbinzee06-dev/hack-violypic/raw/refs/heads/main/hack.user.js
+// @downloadURL https://github.com/zzbinzee06-dev/hack-violypic/raw/refs/heads/main/hack.user.js
 // @connect     generativelanguage.googleapis.com
 // @connect     firebasedatabase.app
 // @connect     *
@@ -1117,7 +1117,7 @@ const GVH_ENGINE = (function () {
     const FALLBACK_VERSION = "2.0";
     const CURRENT_VERSION = (typeof GM_info !== "undefined" && GM_info.script && GM_info.script.version) || FALLBACK_VERSION;
     // Link tải bản mới (đặt cố định trong script, KHÔNG lấy từ Firebase để tránh bị kẻ xấu đổi link).
-    const UPDATE_URL = "https://github.com/zzbinzee06-dev/hack-vioedu/raw/refs/heads/main/hack.user.js";
+    const UPDATE_URL = "https://github.com/zzbinzee06-dev/hack-violypic/raw/refs/heads/main/hack.user.js";
     const VER_RE = /^\d+(\.\d+){0,3}$/;
     function parseVer(v) { return String(v || "0").replace(/^v/i, "").split(".").map(n => parseInt(n, 10) || 0); }
     function cmpVer(a, b) {
