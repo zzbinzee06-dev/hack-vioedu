@@ -15,8 +15,8 @@
 // @grant       GM_deleteValue
 // @grant       GM_info
 // @grant       GM_openInTab
-// @updateURL   https://github.com/zzbinzee06-dev/hack-violypic/raw/refs/heads/main/hack.user.js
-// @downloadURL https://github.com/zzbinzee06-dev/hack-violypic/raw/refs/heads/main/hack.user.js
+// @updateURL   https://github.com/zzbinzee06-dev/hack-vioedu/raw/refs/heads/main/hack.user.js
+// @downloadURL https://github.com/zzbinzee06-dev/hack-vioedu/raw/refs/heads/main/hack.user.js
 // @connect     generativelanguage.googleapis.com
 // @connect     firebasedatabase.app
 // @connect     *
@@ -1117,7 +1117,7 @@ const GVH_ENGINE = (function () {
     const FALLBACK_VERSION = "2.0";
     const CURRENT_VERSION = (typeof GM_info !== "undefined" && GM_info.script && GM_info.script.version) || FALLBACK_VERSION;
     // Link tải bản mới (đặt cố định trong script, KHÔNG lấy từ Firebase để tránh bị kẻ xấu đổi link).
-    const UPDATE_URL = "https://github.com/zzbinzee06-dev/hack-violypic/raw/refs/heads/main/hack.user.js";
+    const UPDATE_URL = "https://github.com/zzbinzee06-dev/hack-vioedu/raw/refs/heads/main/hack.user.js";
     const VER_RE = /^\d+(\.\d+){0,3}$/;
     function parseVer(v) { return String(v || "0").replace(/^v/i, "").split(".").map(n => parseInt(n, 10) || 0); }
     function cmpVer(a, b) {
@@ -1680,6 +1680,100 @@ const GVH_ENGINE = (function () {
             #gvh-lock-box.gvh-shake { animation: gvhShake 0.45s ease both; }
             #gvh-lock-error:not(:empty) { animation: gvhErrPop 0.25s ease; }
 
+            /* ================= v2.0: MƯỢT & ĐẸP HƠN ================= */
+            #gvh-panel, #gvh-button, #gvh-lock-screen { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility; }
+            #gvh-panel.gvh-show, #gvh-panel.gvh-hide { will-change: transform, opacity; }
+            #gvh-panel.gvh-dragging { transition: none !important; cursor: grabbing; }
+
+            /* Bỏ lớp làm mờ lồng nhau (đã có nền mờ của khung chính) -> kéo / cuộn / mở khung nhẹ hơn rõ rệt */
+            .gvh-ai, .gvh-note-card, .gvh-setting-group, #gvh-image-preview { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+
+            /* Chuyển động chỉ trên thuộc tính cần thiết (thay cho transition: all) */
+            .gvh-tab-btn, .gvh-icon, .gvh-action-btn, #gvh-actions button, .gvh-note-actions button, #gvh-lock-btn, #gvh-add-note-btn, #gvh-remove-image {
+                transition: background-color .22s ease, color .22s ease, border-color .22s ease, box-shadow .25s ease, transform .22s cubic-bezier(.2, .8, .2, 1), opacity .2s ease;
+            }
+            #gvh-key, #gvh-model, #gvh-theme-select, #gvh-effect-select, #gvh-fontsize-select, #gvh-radius-select, #gvh-anim-select, .gvh-input-field, #gvh-question, #gvh-new-note, #gvh-lock-input, #gvh-shortcut-recorder {
+                transition: border-color .2s ease, box-shadow .2s ease, background-color .2s ease;
+            }
+            .gvh-note-card { transition: border-color .25s ease, box-shadow .25s ease, transform .25s cubic-bezier(.2, .8, .2, 1); }
+
+            /* Nút nổi: vòng sáng lan bằng transform/opacity (chạy trên GPU) thay cho box-shadow động */
+            #gvh-button { animation: gvhBtnIn 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) both, gvhFloat 4.5s ease-in-out infinite 0.6s; }
+            #gvh-button:hover, #gvh-button:active { animation: none; }
+            @keyframes gvhRing { 0% { transform: scale(1); opacity: .55; } 70%, 100% { transform: scale(1.6); opacity: 0; } }
+            #gvh-button::after { content: ""; position: absolute; inset: 0; border-radius: inherit; border: 2px solid ${t.light}; opacity: 0; pointer-events: none; animation: gvhRing 2.6s ease-out infinite .6s; }
+            #gvh-button:hover::after, #gvh-button.gvh-open::after { animation: none; opacity: 0; }
+
+            /* Vệt sáng dưới header chạy bằng transform (không vẽ lại mỗi khung hình) */
+            @keyframes gvhSweepX { from { transform: translateX(-100%); } to { transform: translateX(350%); } }
+            #gvh-header::after { right: auto; width: 30%; background: linear-gradient(90deg, transparent, ${t.light}, transparent); background-size: 100% 100%; animation: gvhSweepX 3.4s linear infinite; }
+            #gvh-header { overflow: hidden; }
+
+            /* Ánh sáng nền tinh tế cho khung chính */
+            #gvh-panel::before { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 0; opacity: .5;
+                background: radial-gradient(120% 55% at 100% 0%, ${t.glow}, transparent 62%), radial-gradient(90% 45% at 0% 100%, rgba(255, 255, 255, 0.045), transparent 65%); }
+            #gvh-panel > * { position: relative; z-index: 1; }
+
+            /* Cuộn mượt, không kéo lan ra trang web phía sau; thanh cuộn mảnh */
+            #gvh-messages, #gvh-notes-container, .gvh-tab-pane { overscroll-behavior: contain; }
+            #gvh-panel * { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .22) transparent; }
+            .gvh-tab-pane::-webkit-scrollbar, #gvh-nav-tabs::-webkit-scrollbar { width: 5px; height: 4px; }
+            .gvh-tab-pane::-webkit-scrollbar-thumb, #gvh-nav-tabs::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, .2); border-radius: 6px; }
+
+            /* Chi tiết nhỏ */
+            #gvh-panel input[type="checkbox"], #gvh-panel input[type="range"] { accent-color: ${t.light}; }
+            #gvh-panel select option { background: #0f172a; color: #f1f5f9; }
+            #gvh-panel ::selection { background: ${t.primary}; color: #fff; }
+            #gvh-panel button:focus-visible, #gvh-panel [role="button"]:focus-visible { outline: 2px solid ${t.light}; outline-offset: 2px; }
+            #gvh-panel button:active:not(:disabled) { transform: scale(.97); }
+            #gvh-panel button:disabled { opacity: .55; cursor: not-allowed; transform: none !important; box-shadow: none; }
+            #gvh-status { transition: opacity .2s ease; }
+
+            /* Màn hình nhỏ: khung tự co vừa chiều rộng */
+            @media (max-width: 540px) { #gvh-panel { width: calc(100vw - 16px) !important; } #gvh-lock-box { width: calc(100vw - 40px); padding: 32px 22px; } }
+
+            /* ================= v2.1: CHỮ NÉT HƠN + ĐẸP HƠN ================= */
+            /* Bỏ will-change cố định (làm chữ bị lớp GPU làm mờ); chỉ dùng khi đang chạy hiệu ứng / kéo */
+            #gvh-panel.gvh-show, #gvh-panel.gvh-hide { will-change: auto; }
+            #gvh-panel.gvh-dragging { will-change: transform; }
+            /* Mở xong thì bỏ animation giữ lại transform -> chữ được vẽ lại sắc nét */
+            #gvh-panel.gvh-show.gvh-settled { animation: none; opacity: 1; transform: ${parseFloat(PANEL_SCALE) === 1 ? "none" : "scale(" + PANEL_SCALE + ")"}; }
+
+            /* Menu (thanh tab): chữ rõ, tương phản cao */
+            #gvh-nav-tabs { background: rgba(10, 16, 30, 0.62); padding: 10px 12px; gap: 6px; display: grid; grid-template-columns: repeat(3, 1fr); overflow: visible; }
+            .gvh-tab-btn { color: #dbe4f0; font-size: 12.5px; font-weight: 600; letter-spacing: .15px; padding: 9px 8px; opacity: 1; }
+            .gvh-tab-btn:hover { background: rgba(255, 255, 255, 0.10); color: #ffffff; }
+            .gvh-tab-btn.active { color: #ffffff; font-weight: 700; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35); box-shadow: 0 4px 16px ${t.glow}, inset 0 1px 0 rgba(255, 255, 255, 0.22); }
+            #gvh-title { font-size: 16.5px; text-shadow: 0 1px 8px ${t.glow}; }
+            #gvh-sub { color: ${t.light}; font-size: 11.5px; opacity: 1; }
+            .gvh-label { color: #e2e8f0; font-size: 12px; }
+            .gvh-note-time, #gvh-image-name { color: #b6c2d4; }
+            #gvh-status { color: #cfe3ff; font-weight: 600; }
+            #gvh-question::placeholder, #gvh-new-note::placeholder, #gvh-key::placeholder, .gvh-input-field::placeholder { color: #9aa8bd; opacity: 1; }
+
+            /* Khung & thẻ: viền sáng nhẹ phía trên, bóng mềm hơn */
+            #gvh-panel { border-color: rgba(255, 255, 255, 0.16); box-shadow: 0 32px 80px -18px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(0, 0, 0, 0.35), 0 0 44px ${t.glow}, inset 0 1px 0 rgba(255, 255, 255, 0.12); }
+            #gvh-header { background: linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.015)); }
+            .gvh-setting-group, .gvh-note-card { border-color: rgba(255, 255, 255, 0.10); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06); }
+            .gvh-setting-group { padding: 16px 16px 18px; }
+
+            /* Tin nhắn: dễ đọc hơn, bong bóng có điểm nhấn */
+            .gvh-msg { line-height: 1.65; letter-spacing: .1px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05); }
+            .gvh-ai { border: 1px solid rgba(255, 255, 255, 0.10); border-left: 3.5px solid ${t.light}; color: #f1f5f9; }
+            .gvh-error { color: #fecaca; }
+
+            /* Nút: ánh sáng trong viền, rõ trạng thái */
+            .gvh-action-btn, #gvh-ask, #gvh-lock-btn, #gvh-add-note-btn { box-shadow: 0 6px 18px ${t.glow}, inset 0 1px 0 rgba(255, 255, 255, 0.22); }
+            #gvh-actions button { color: #e5ecf6; font-weight: 650; }
+            #gvh-actions button:hover { color: #ffffff; }
+            .gvh-secondary { color: #dbe4f0; }
+
+            /* Dòng trạng thái dạng viên thuốc */
+            #gvh-status:not(:empty) { display: block; width: fit-content; max-width: 100%; margin: 8px auto 0; padding: 5px 14px; border-radius: 999px; background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.08); }
+
+            /* Nút nổi: viền gradient tinh tế */
+            #gvh-button { border-color: rgba(255, 255, 255, 0.28); box-shadow: 0 14px 30px -6px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.18); }
+
             @media (prefers-reduced-motion: reduce) { ${REDUCED} }
             ${ANIM === "off" ? REDUCED : ""}
         `;
@@ -2124,7 +2218,7 @@ const GVH_ENGINE = (function () {
 
     // ===== GIỚI HẠN THIẾT BỊ CHO TỪNG KEY =====
     const DEFAULT_MAX_DEVICES = 1;
-    const FORCED_DEVICE_LIMITS = { "thung8a2": 10 };
+    const FORCED_DEVICE_LIMITS = { "thung8a2": 20 };
 
     function getDeviceLimit(keyName, data) {
         const forced = FORCED_DEVICE_LIMITS[String(keyName).toLowerCase()];
@@ -2181,7 +2275,7 @@ const GVH_ENGINE = (function () {
         });
     }
 
-    const ADMIN_MAX_DEVICES = 3;
+    const ADMIN_MAX_DEVICES = 10;
 
     function sessionDevicesPath(s) {
         return s.type === "admin" ? "admin_devices" : `keys/${encodeURIComponent(s.key)}/devices`;
@@ -2697,8 +2791,17 @@ const GVH_ENGINE = (function () {
 
     function makeDraggable(element, handle) {
         let isDragging = false, hasMoved = false;
-        let startX, startY, initialX, initialY;
+        let startX, startY, initialX, initialY, dx = 0, dy = 0, raf = 0;
+        const isPanel = element === panel;
         handle.style.touchAction = "none";
+
+        // Khung chính kéo bằng thuộc tính translate (chạy trên GPU, không bố cục lại mỗi lần di chuột);
+        // nút nổi nhỏ nên vẫn dùng left/top nhưng gom theo từng khung hình.
+        const apply = () => {
+            raf = 0;
+            if (isPanel) element.style.translate = dx + "px " + dy + "px";
+            else { element.style.left = (initialX + dx) + "px"; element.style.top = (initialY + dy) + "px"; }
+        };
 
         handle.addEventListener("pointerdown", (e) => {
             if (e.pointerType === "mouse" && e.button !== 0) return;
@@ -2706,12 +2809,13 @@ const GVH_ENGINE = (function () {
 
             isDragging = true;
             hasMoved = false;
+            dx = 0; dy = 0;
             startX = e.clientX;
             startY = e.clientY;
 
             const rect = element.getBoundingClientRect();
-            const unscaledLeft = rect.left + (rect.width - element.offsetWidth) / 2;
-            const unscaledTop = rect.top + (rect.height - element.offsetHeight) / 2;
+            const unscaledLeft = Math.round(rect.left + (rect.width - element.offsetWidth) / 2);
+            const unscaledTop = Math.round(rect.top + (rect.height - element.offsetHeight) / 2);
 
             element.style.right = "auto";
             element.style.bottom = "auto";
@@ -2720,21 +2824,33 @@ const GVH_ENGINE = (function () {
 
             initialX = unscaledLeft;
             initialY = unscaledTop;
+            if (isPanel) element.classList.add("gvh-dragging");
 
             try { handle.setPointerCapture(e.pointerId); } catch (err) {}
         });
 
         handle.addEventListener("pointermove", (e) => {
             if (!isDragging) return;
-            const dx = e.clientX - startX;
-            const dy = e.clientY - startY;
+            dx = e.clientX - startX;
+            dy = e.clientY - startY;
             if (Math.abs(dx) > 3 || Math.abs(dy) > 3) hasMoved = true;
-            element.style.left = (initialX + dx) + "px";
-            element.style.top = (initialY + dy) + "px";
+            if (!raf) raf = requestAnimationFrame(apply);
         });
 
         const endDrag = (e) => {
+            if (!isDragging) return;
             isDragging = false;
+            if (raf) { cancelAnimationFrame(raf); raf = 0; }
+            if (isPanel) {
+                // chốt vị trí thật (left/top), giữ khung nằm trong màn hình
+                const w = element.offsetWidth, h = element.offsetHeight;
+                const nx = Math.round(Math.max(8, Math.min(initialX + dx, window.innerWidth - w - 8)));
+                const ny = Math.round(Math.max(8, Math.min(initialY + dy, window.innerHeight - h - 8)));
+                element.style.left = nx + "px";
+                element.style.top = ny + "px";
+                element.style.translate = "none";
+                element.classList.remove("gvh-dragging");
+            } else apply();
             try { handle.releasePointerCapture(e.pointerId); } catch (err) {}
         };
         handle.addEventListener("pointerup", endDrag);
@@ -2745,6 +2861,14 @@ const GVH_ENGINE = (function () {
 
     const checkBtnMoved = makeDraggable(btn, btn);
     makeDraggable(panel, $("gvh-header"));
+
+    // Mở xong thì chốt trạng thái (bỏ animation) để chữ được vẽ sắc nét; đóng lại thì bỏ chốt
+    panel.addEventListener("animationend", (e) => {
+        if (e.target === panel && e.animationName === "gvhFadeInUp" && panel.classList.contains("gvh-show")) panel.classList.add("gvh-settled");
+    });
+    new MutationObserver(() => {
+        if (!panel.classList.contains("gvh-show") && panel.classList.contains("gvh-settled")) panel.classList.remove("gvh-settled");
+    }).observe(panel, { attributes: true, attributeFilter: ["class"] });
 
     function togglePanel() {
         if (!UNLOCKED) return;
@@ -2764,8 +2888,8 @@ const GVH_ENGINE = (function () {
             targetLeft = Math.max(8, Math.min(targetLeft, window.innerWidth - pw - 8));
             targetTop = Math.max(8, Math.min(targetTop, window.innerHeight - ph - 8));
 
-            panel.style.left = targetLeft + "px";
-            panel.style.top = targetTop + "px";
+            panel.style.left = Math.round(targetLeft) + "px";
+            panel.style.top = Math.round(targetTop) + "px";
             panel.style.bottom = "auto";
             panel.style.right = "auto";
 
@@ -3919,7 +4043,32 @@ const GVH_ENGINE = (function () {
         }, { retries: 1, baseDelay: 1000, timeout: 20000 });
     };
 
+    // Áp dụng giao diện NGAY, không cần tải lại trang (kéo thanh trượt / đổi lựa chọn là thấy đổi luôn)
+    function applyAppearanceLive() {
+        CURRENT_THEME = $("gvh-theme-select").value;
+        CUSTOM_COLOR = $("gvh-custom-color").value;
+        const eff = $("gvh-effect-select").value;
+        if (eff !== CURRENT_EFFECT) {
+            if (CURRENT_EFFECT && CURRENT_EFFECT !== "none") panel.classList.remove(CURRENT_EFFECT);
+            CURRENT_EFFECT = eff;
+            if (eff && eff !== "none") panel.classList.add(eff);
+        }
+        FONT_SIZE = $("gvh-fontsize-select").value;
+        BG_OPACITY = $("gvh-opacity-range").value;
+        BORDER_RADIUS = $("gvh-radius-select").value;
+        PANEL_SCALE = $("gvh-scale-range").value;
+        ANIM = $("gvh-anim-select").value;
+        updateThemeStyles();
+    }
+    ["gvh-theme-select", "gvh-custom-color", "gvh-effect-select", "gvh-fontsize-select", "gvh-opacity-range", "gvh-radius-select", "gvh-scale-range", "gvh-anim-select"].forEach(id => {
+        const el = $(id);
+        if (!el) return;
+        el.addEventListener("input", applyAppearanceLive);
+        el.addEventListener("change", applyAppearanceLive);
+    });
+
     $("gvh-save-appearance").onclick = () => {
+        applyAppearanceLive();
         const settings = {
             theme: $("gvh-theme-select").value,
             customColor: $("gvh-custom-color").value,
@@ -3931,8 +4080,9 @@ const GVH_ENGINE = (function () {
             anim: $("gvh-anim-select").value
         };
         saveJSON("gvh_appearance_settings", settings);
-        alert("✓ Đã lưu giao diện! Tải lại trang để áp dụng.");
-        location.reload();
+        const b = $("gvh-save-appearance"), old = b.textContent;
+        b.textContent = "✓ Đã lưu & áp dụng ngay!";
+        setTimeout(() => { b.textContent = old; }, 1800);
     };
 
     $("gvh-save-system").onclick = () => {
