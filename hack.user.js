@@ -1712,7 +1712,7 @@ const GVH_ENGINE = (function () {
             /* Ánh sáng nền tinh tế cho khung chính */
             #gvh-panel::before { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 0; opacity: .5;
                 background: radial-gradient(120% 55% at 100% 0%, ${t.glow}, transparent 62%), radial-gradient(90% 45% at 0% 100%, rgba(255, 255, 255, 0.045), transparent 65%); }
-            #gvh-panel > * { position: relative; z-index: 1; }
+            #gvh-panel > *:not(.gvh-rz) { position: relative; z-index: 1; }
 
             /* Cuộn mượt, không kéo lan ra trang web phía sau; thanh cuộn mảnh */
             #gvh-messages, #gvh-notes-container, .gvh-tab-pane { overscroll-behavior: contain; }
@@ -1773,6 +1773,24 @@ const GVH_ENGINE = (function () {
 
             /* Nút nổi: viền gradient tinh tế */
             #gvh-button { border-color: rgba(255, 255, 255, 0.28); box-shadow: 0 14px 30px -6px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.18); }
+
+            /* ================= v2.2: KÉO 4 CẠNH / 4 GÓC ĐỂ ĐỔI KÍCH CỠ ================= */
+            #gvh-panel { box-sizing: border-box; }
+            #gvh-panel.gvh-custom-size { max-width: none; max-height: none; }
+            #gvh-panel.gvh-resizing { transition: none !important; user-select: none; -webkit-user-select: none; }
+            .gvh-rz { position: absolute !important; z-index: 8 !important; touch-action: none; background: transparent; transition: background-color .15s ease; }
+            .gvh-rz:hover, #gvh-panel.gvh-resizing .gvh-rz-active { background: ${t.glow}; }
+            .gvh-rz-n { top: 0; left: 16px; right: 16px; height: 7px; cursor: ns-resize; }
+            .gvh-rz-s { bottom: 0; left: 16px; right: 16px; height: 7px; cursor: ns-resize; }
+            .gvh-rz-e { right: 0; top: 16px; bottom: 16px; width: 7px; cursor: ew-resize; }
+            .gvh-rz-w { left: 0; top: 16px; bottom: 16px; width: 7px; cursor: ew-resize; }
+            .gvh-rz-ne { top: 0; right: 0; width: 18px; height: 18px; cursor: nesw-resize; }
+            .gvh-rz-sw { bottom: 0; left: 0; width: 18px; height: 18px; cursor: nesw-resize; }
+            .gvh-rz-nw { top: 0; left: 0; width: 18px; height: 18px; cursor: nwse-resize; }
+            .gvh-rz-se { bottom: 0; right: 0; width: 22px; height: 22px; cursor: nwse-resize; }
+            .gvh-rz-se::after { content: ""; position: absolute; right: 5px; bottom: 5px; width: 11px; height: 11px; opacity: .55; pointer-events: none;
+                background: repeating-linear-gradient(135deg, transparent 0 3px, rgba(255, 255, 255, .75) 3px 4.5px); clip-path: polygon(100% 0, 100% 100%, 0 100%); }
+            .gvh-rz-se:hover::after { opacity: .95; }
 
             @media (prefers-reduced-motion: reduce) { ${REDUCED} }
             ${ANIM === "off" ? REDUCED : ""}
@@ -1851,17 +1869,7 @@ const GVH_ENGINE = (function () {
         <div id="tab-chat" class="gvh-tab-content active">
             <div id="gvh-messages">
                 <div class="gvh-msg gvh-ai">
-⚡ THÔNG TIN PHIÊN BẢN (v2.0) ⚡<br><br>• Danh sách xKiro rút gọn: chỉ giữ model free + nhanh, tên ngắn (ví dụ ⚡ qwen3.7-flash). xKiro bị giới hạn lượt thì tự thử model nhanh khác và hiện rõ lời nhắn của xKiro.<br><br><b>Bản v13.9–13.10:</b><br>• <b>🆓 Thêm xKiro (chỉ model MIỄN PHÍ)</b> vào phần AI: chọn trong mục Model (nhóm 🆓 xKiro), hoặc để dự phòng — khi Gemini hết lượt/quá tải script tự chuyển sang xKiro free. Chưa có key Gemini thì nhập key xKiro của bạn là dùng được. Nút 🔄 trong tab API Key lấy danh sách model free mới nhất. Script chặn mọi model không có chữ free.<br><br><b>Bản v13.8:</b><br>• <b>🎯 Tự chọn / 🚀 Tự làm tất cả giờ làm được câu dạng Ô THẢ XUỐNG</b> (phải bấm mở ô thì đáp án mới hiện): hỗ trợ thẻ select thường và dropdown tự vẽ (menu bật ra ở chỗ khác trong trang cũng được). Script tự mở từng ô để đọc danh sách lựa chọn, gửi cho Gemini kèm ngữ cảnh quanh ô, rồi mở lại và bấm chọn đúng đáp án. Alt+bấm chỉ đánh dấu ô, không chọn.<br><br><b>Bản v13.7:</b><br>• <b>📸 Chụp bài / 🔍 Quét đề: động cơ chụp hoàn toàn mới (hết ảnh trắng).</b> Script dựng một <b>bản sao</b> của đề với style, ảnh, font đã nhúng sẵn rồi vẽ bằng nhiều cách thay thế nhau (SVG của trình duyệt → html2canvas → chụp trực tiếp → nền đảo màu), ảnh nào trắng/đơn sắc/bị chặn thì tự bỏ và thử cách kế tiếp.<br>• Sửa các nguyên nhân hay gây ảnh trắng: màu CSS hiện đại (oklch, lab, color-mix) làm html2canvas lỗi; ảnh khác nguồn (CORS) được tải qua tiện ích; ảnh nền CSS; pseudo-element (::before/::after); chữ gradient trong suốt; Shadow DOM; iframe cùng nguồn; canvas/SVG; ô tick/ô nhập; khung cuộn bên trong.<br>• <b>🔍 Quét đề đọc thẳng ảnh trong đề</b> (img, canvas, svg) gửi Gemini mà <b>không cần chụp màn hình</b> — dùng khi chụp hỏng. Ảnh quá dài tự cắt lát có chồng lấn rồi ghép lại; OCR trả về trống tự thử lại; chữ trong iframe khác nguồn (nếu chạy được script) cũng được lấy qua cầu nối an toàn chỉ cho tên miền Vio/OLM.<br>• 📸 hỏng hoàn toàn vẫn <b>dựng lại ảnh từ chữ + hình</b> trong đề để đính kèm; thông báo lỗi nêu rõ cách nào hỏng vì sao.<br><br><b>Bản v13.6:</b><br>• <b>🔍 Quét đề chỉ quét đúng khung câu hỏi</b> (không quét tab, menu, tên tài khoản...): đề + các đáp án A, B, C, D. OCR cũng chỉ chụp khung câu hỏi.<br>• Sửa lỗi 🎯/🚀 nhận nhầm thanh menu (Vào thi, Thành tích...) thành ô đáp án.<br>• <b>Chụp toàn trang nhưng tự cắt đúng vùng đề:</b> sau khi chụp cả trang, script đo vị trí chữ/ảnh/ô nhập của đề rồi cắt bỏ khoảng trắng thừa, header và footer, nên đề không bị thu nhỏ khi trang rất dài.<br>• <b>Không cần bài nằm trọn trong màn hình nữa:</b> 📸 Chụp bài, 🔍 Quét đề (OCR), 🎯 Tự chọn và 🚀 Tự làm tất cả đều chụp/quét <b>toàn trang</b> (kể cả phần phải cuộn, khung cuộn bên trong) và tìm đáp án cả khi chúng nằm ngoài khung nhìn. Alt + bấm 📸: chỉ chụp vùng đề; Shift + bấm 📸: chụp thẳng tab (chỉ lấy phần đang hiển thị).<br>• <b>Nâng cấp animation:</b> panel mở nảy mượt, chuyển tab trượt + các khối hiện lần lượt, tin nhắn trượt từ hai bên, bong bóng đang xử lý có vòng quay + vệt sáng, nút có vệt sáng quét và gợn sóng khi bấm, thanh sáng chạy dưới header, nút nổi lơ lửng, hộp mở khóa rung khi nhập sai, ghi chú trượt đi khi xóa. Tab 🎨 Giao Diện có mục <b>🎬 Hiệu ứng chuyển động</b> để tắt bớt cho máy yếu (tự tắt theo cài đặt "giảm chuyển động" của hệ điều hành).<br>• <b>Sửa Quét đề / Chụp bài / OCR:</b> không còn làm mất số đứng riêng và công thức KaTeX bị lặp chữ; tự OCR khi đề có ảnh/hình; OCR không dùng chế độ suy nghĩ (nhanh hơn) và tự đổi model khi quá tải; lỗi OCR không làm mất phần chữ đã quét; chụp toàn trang hết bị trắng với trang nền tối; chụp tab tự ẩn panel và không còn bị ảnh đen.<br>
-• Sửa giao diện: các nút chức năng (Giải bài, Quét đề, Chụp bài, Tự chọn, Tự làm tất cả, Web...) và thanh tab <b>không còn bị cắt chữ</b>, tự xuống dòng khi hết chỗ.<br>
-• <b>🎯 Tự chọn</b> giờ có thể tự bấm nút <b>Xác nhận</b> rồi sang <b>câu tiếp theo</b>. Thêm nút <b>🚀 Tự làm tất cả</b> (VIP/Admin): tự giải – xác nhận – chuyển câu liên tục, bấm lần nữa để dừng. Script <b>không bao giờ tự bấm Nộp bài / Kết thúc</b>. Chỉnh chữ trên nút ở Setting nếu trang dùng tên nút khác.<br>
-• Thêm <b>🧠 Chế độ suy nghĩ kỹ</b> (tab API Key): AI suy luận sâu, giải từng bước và <b>tự kiểm tra lại</b> đáp án trước khi trả lời. Prompt giải bài được viết lại để bắt lỗi bẫy đề, đơn vị, làm tròn.<br>
-• Thêm <b>Key VIP</b>: nút <b>🎯 Tự chọn</b> (giải rồi tự bấm chọn đáp án / điền ô nhập, Alt + bấm: chỉ đánh dấu) chỉ dành cho <b>Key VIP</b> và <b>Admin</b>.<br>
-• Admin: tạo Key thường/VIP, bật/tắt VIP cho Key đã có, và <b>gia hạn</b> Key ngay trong danh sách.<br>
-• Thêm <b>kiểm tra cập nhật từ xa</b>: tự báo khi có bản mới, xem phiên bản đang dùng ở Setting.<br>
-• Thêm nút <b>🔍 Quét đề</b> để bóc tách chữ trực tiếp từ VioEdu, khắc phục triệt để lỗi ảnh chụp trắng.<br>
-• Nút chụp bài mặc định chụp TOÀN TRANG (Alt + bấm: chỉ vùng đề).<br>
-• Mỗi Key có <b>giới hạn số thiết bị</b> riêng (Setting → xem thiết bị, nút <b>📵 Đăng xuất tất cả thiết bị khác</b>).
-                </div>
+<div style="text-align:center; padding:8px 0 6px;"><div style="font-size:30px; letter-spacing:8px; line-height:1.3;">🚀✨🔥✨🚀</div><div style="font-size:23px; font-weight:800; letter-spacing:2.5px; margin:4px 0 6px; color:#fff; text-shadow:0 0 16px rgba(56,189,248,.75);">⚡ BIG UPDATE ⚡</div><div style="font-size:24px; letter-spacing:9px; line-height:1.4;">🎯📸🔍🧠🆓🎨💎</div></div></div>
             </div>
             <div id="gvh-input-area">
                 <div id="gvh-image-preview">
@@ -2050,8 +2058,8 @@ const GVH_ENGINE = (function () {
                     <label style="display:flex; gap:8px; align-items:center; font-size:12.5px; color:#cbd5e1; cursor:pointer; margin-top:6px;">
                         <input type="checkbox" id="gvh-auto-next-toggle"> Nếu trang không tự chuyển câu: bấm <b>Câu tiếp theo</b> (dự phòng, Violympic thường không cần)
                     </label>
-                    <input id="gvh-kw-confirm" class="gvh-input-field" type="text" style="margin-top:8px;" placeholder="Chữ trên nút xác nhận, cách nhau dấu phẩy (bỏ trống = mặc định)">
-                    <input id="gvh-kw-next" class="gvh-input-field" type="text" placeholder="Chữ trên nút câu tiếp, cách nhau dấu phẩy (bỏ trống = mặc định)">
+                    <input id="gvh-kw-confirm" class="gvh-input-field" type="text" style="margin-top:8px;" placeholder="Chữ trên nút xác nhận, cách nhau dấu phẩy (bỏ trống = mặc định: xác nhận, kiểm tra, confirm, check...)">
+                    <input id="gvh-kw-next" class="gvh-input-field" type="text" placeholder="Chữ trên nút câu tiếp, cách nhau dấu phẩy (bỏ trống = mặc định: tiếp theo, next, continue...)">
                     <input id="gvh-auto-max" class="gvh-input-field" type="number" min="1" max="200" placeholder="Số câu tối đa mỗi lần chạy 🚀 (mặc định 30)">
                     <div style="font-size:11px; color:#94a3b8; margin-top:6px; line-height:1.5;">Nút 🎯 Tự chọn: <b>Alt + bấm</b> = chỉ đánh dấu (không bấm gì), <b>Shift + bấm</b> = gửi kèm ảnh chụp đề. Nút 🚀 Tự làm tất cả: giải → xác nhận → câu tiếp, lặp lại; tự dừng khi AI không chắc, không thấy nút, hoặc tới bước Nộp bài. Script <b>không bao giờ tự bấm Nộp bài / Kết thúc</b>.</div>
                 </div>
@@ -2862,6 +2870,88 @@ const GVH_ENGINE = (function () {
     const checkBtnMoved = makeDraggable(btn, btn);
     makeDraggable(panel, $("gvh-header"));
 
+
+    // ===== Kéo 4 cạnh / 4 góc để đổi kích cỡ khung (nhớ kích cỡ; bấm đúp vào cạnh/góc để về mặc định) =====
+    (() => {
+        const MIN_W = 340, MIN_H = 380, KEY = "gvh_panel_size";
+        const curScale = () => parseFloat(PANEL_SCALE) || 1;
+        const applySize = (w, h) => { panel.classList.add("gvh-custom-size"); panel.style.width = w + "px"; panel.style.height = h + "px"; };
+        try {
+            const sz = JSON.parse(store.get(KEY, "null"));
+            if (sz && sz.w >= MIN_W && sz.h >= MIN_H) applySize(Math.min(sz.w, Math.max(MIN_W, window.innerWidth - 16)), Math.min(sz.h, Math.max(MIN_H, window.innerHeight - 16)));
+        } catch (e) {}
+
+        const attach = (h, d) => {
+            let start = null, raf = 0, last = null;
+            const frame = () => {
+                raf = 0;
+                if (!start || !last) return;
+                const dx = last.clientX - start.x, dy = last.clientY - start.y, s = start.s;
+                const VM = 8, minVw = MIN_W * s, minVh = MIN_H * s;
+                let vl = start.vl, vt = start.vt, vr = start.vr, vb = start.vb;
+                if (d.includes("e")) vr = Math.min(start.vr + dx, window.innerWidth - VM);
+                if (d.includes("w")) vl = Math.max(start.vl + dx, VM);
+                if (d.includes("s")) vb = Math.min(start.vb + dy, window.innerHeight - VM);
+                if (d.includes("n")) vt = Math.max(start.vt + dy, VM);
+                if (vr - vl < minVw) { if (d.includes("w")) vl = vr - minVw; else vr = vl + minVw; }
+                if (vb - vt < minVh) { if (d.includes("n")) vt = vb - minVh; else vb = vt + minVh; }
+                const W = Math.round((vr - vl) / s), H = Math.round((vb - vt) / s);
+                // đổi toạ độ nhìn thấy -> toạ độ bố cục (khung có thể đang thu/phóng quanh tâm)
+                const L = Math.round(vl - W * (1 - s) / 2), T = Math.round(vt - H * (1 - s) / 2);
+                panel.style.width = W + "px"; panel.style.height = H + "px";
+                panel.style.left = L + "px"; panel.style.top = T + "px";
+            };
+            h.addEventListener("pointerdown", (e) => {
+                if (e.pointerType === "mouse" && e.button !== 0) return;
+                e.preventDefault(); e.stopPropagation();
+                const r = panel.getBoundingClientRect();
+                start = { x: e.clientX, y: e.clientY, vl: r.left, vt: r.top, vr: r.right, vb: r.bottom, s: curScale() };
+                panel.style.right = "auto"; panel.style.bottom = "auto"; panel.style.translate = "none";
+                panel.classList.add("gvh-resizing", "gvh-custom-size");
+                h.classList.add("gvh-rz-active");
+                try { h.setPointerCapture(e.pointerId); } catch (err) {}
+            });
+            h.addEventListener("pointermove", (e) => { if (!start) return; last = e; if (!raf) raf = requestAnimationFrame(frame); });
+            const reset = () => {                              // về kích cỡ mặc định
+                panel.style.width = ""; panel.style.height = ""; panel.classList.remove("gvh-custom-size");
+                store.set(KEY, "null");
+            };
+            let lastTap = 0;
+            const end = (e) => {
+                if (!start) return;
+                if (raf) { cancelAnimationFrame(raf); raf = 0; frame(); }
+                const tapped = !last || (Math.abs(last.clientX - start.x) + Math.abs(last.clientY - start.y) < 4);
+                start = null; last = null;
+                panel.classList.remove("gvh-resizing"); h.classList.remove("gvh-rz-active");
+                try { h.releasePointerCapture(e.pointerId); } catch (err) {}
+                if (tapped) {                                    // bấm đúp (2 lần chạm nhanh) vào cạnh/góc -> về mặc định
+                    const now = Date.now();
+                    if (now - lastTap < 420) { lastTap = 0; reset(); return; }
+                    lastTap = now;
+                }
+                store.set(KEY, JSON.stringify({ w: panel.offsetWidth, h: panel.offsetHeight }));
+            };
+            h.addEventListener("pointerup", end);
+            h.addEventListener("pointercancel", end);
+            h.addEventListener("dblclick", reset);
+        };
+        ["n", "s", "e", "w", "ne", "nw", "se", "sw"].forEach(d => {
+            const h = document.createElement("div");
+            h.className = "gvh-rz gvh-rz-" + d;
+            h.title = "Kéo để đổi kích cỡ (bấm đúp: về mặc định)";
+            panel.appendChild(h);
+            attach(h, d);
+        });
+        // cửa sổ trình duyệt nhỏ lại -> khung không tràn ra ngoài
+        window.addEventListener("resize", () => {
+            if (!panel.classList.contains("gvh-custom-size")) return;
+            const s = curScale();
+            const maxW = Math.max(MIN_W, Math.floor((window.innerWidth - 16) / s)), maxH = Math.max(MIN_H, Math.floor((window.innerHeight - 16) / s));
+            if (panel.offsetWidth > maxW) panel.style.width = maxW + "px";
+            if (panel.offsetHeight > maxH) panel.style.height = maxH + "px";
+        });
+    })();
+
     // Mở xong thì chốt trạng thái (bỏ animation) để chữ được vẽ sắc nét; đóng lại thì bỏ chốt
     panel.addEventListener("animationend", (e) => {
         if (e.target === panel && e.animationName === "gvhFadeInUp" && panel.classList.contains("gvh-show")) panel.classList.add("gvh-settled");
@@ -3461,7 +3551,7 @@ const GVH_ENGINE = (function () {
     // Nhận diện khung câu hỏi (thẻ chứa số thứ tự "6/10", đề, nút Xác nhận và các ô đáp án) theo thứ tự ưu tiên:
     // 1) số thứ tự câu "n/m"  2) dòng "Hãy chọn ... đáp án"  3) nút Xác nhận / Kiểm tra.
     const QPROG_RE = /^\s*(\d{1,3})\s*\/\s*(\d{1,3})\s*$/;
-    const QCTRL_RE = /^(xác nhận|kiểm tra|trả lời|câu tiếp theo|tiếp theo|tiếp tục|nộp bài|hoàn thành|kết thúc|tải lại câu hỏi|bỏ qua|làm lại)$/i;
+    const QCTRL_RE = /^(xác nhận|kiểm tra|trả lời|câu tiếp theo|tiếp theo|tiếp tục|nộp bài|hoàn thành|kết thúc|tải lại câu hỏi|bỏ qua|làm lại|confirm|check|check answer|submit answer|verify|next|next question|continue|proceed|submit|finish|skip|retry)$/i;
 
     function qVisible(el) {
         if (!el || !el.getBoundingClientRect) return false;
@@ -3519,7 +3609,7 @@ const GVH_ENGINE = (function () {
             let cb = null;
             document.querySelectorAll("button, [role='button'], div, span").forEach(el => {
                 if (el.closest("#gvh-panel, #gvh-button, #gvh-lock-screen")) return;
-                if (/^(xác nhận|kiểm tra)$/i.test((el.textContent || "").trim()) && el.children.length <= 1 && qVisible(el)) cb = el;
+                if (/^(xác nhận|kiểm tra|confirm|check|check answer|submit answer)$/i.test((el.textContent || "").trim()) && el.children.length <= 1 && qVisible(el)) cb = el;
             });
             if (cb) { const c = qClimbToCard(cb); if (c) return c; }
         } catch (e) { console.warn("[gvh] findQuestionCard:", e); }
@@ -4860,9 +4950,9 @@ const GVH_ENGINE = (function () {
         return { report, note };
     }
 
-    const AUTO_KW_CONFIRM = ["xác nhận", "trả lời", "gửi đáp án", "kiểm tra", "chốt", "đồng ý"];
-    const AUTO_KW_NEXT = ["câu tiếp", "câu sau", "tiếp theo", "tiếp tục", "làm tiếp", "bài tiếp", "next"];
-    const AUTO_FINAL_RE = /nộp|kết thúc|hoàn thành|thoát|xem kết quả|làm lại|finish|submit/i;
+    const AUTO_KW_CONFIRM = ["xác nhận", "trả lời", "gửi đáp án", "kiểm tra", "chốt", "đồng ý", "confirm", "submit answer", "check answer", "check", "verify", "send answer"];
+    const AUTO_KW_NEXT = ["câu tiếp", "câu sau", "tiếp theo", "tiếp tục", "làm tiếp", "bài tiếp", "next", "continue", "proceed"];
+    const AUTO_FINAL_RE = /nộp|kết thúc|hoàn thành|thoát|xem kết quả|làm lại|finish|submit(?! answer\b)/i;
     const autoFlag = k => store.get(k, "1") !== "0";
     function autoKw(key, def) {
         const raw = String(store.get(key, "") || "").trim();
