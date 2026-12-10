@@ -18,6 +18,8 @@
 // @updateURL   https://github.com/zzbinzee06-dev/hack-vioedu/raw/refs/heads/main/hack.user.js
 // @downloadURL https://github.com/zzbinzee06-dev/hack-vioedu/raw/refs/heads/main/hack.user.js
 // @connect     generativelanguage.googleapis.com
+// @connect     api.deepseek.com
+// @connect     api.xkiro.com
 // @connect     firebasedatabase.app
 // @connect     *
 // @run-at      document-idle
@@ -1214,7 +1216,6 @@ const GVH_ENGINE = (function () {
     const xkReady = () => !!xkKey();
     const xkFallbackOn = () => store.get("gvh_xk_fallback", "1") !== "0";
     const xkPrefModel = () => { const m = store.get("gvh_xk_pref", XK_DEFAULT_MODELS[0]); return isOkXk(m) ? m : XK_DEFAULT_MODELS[0]; };
-    const hasAIKey = () => !!API_KEY || xkReady();
     function xkStoredModels() { try { const l = JSON.parse(store.get("gvh_xk_models", "[]")); return Array.isArray(l) ? l : []; } catch (e) { return []; } }
 
     function requestXkiroOne(prompt, image, id, onRetry, opts = {}) {
@@ -1296,6 +1297,113 @@ const GVH_ENGINE = (function () {
         const ids = [...new Set(XK_DEFAULT_MODELS.concat(xkStoredModels()))].filter(isOkXk);
         while (g.firstChild) g.removeChild(g.firstChild);
         ids.forEach(id => { const o = document.createElement("option"); o.value = "xkiro:" + id; o.textContent = "⚡ xKiro · " + xkShort(id); g.appendChild(o); });
+        if (cur) sel.value = cur;
+    }
+
+    // ===== DeepSeek API (chuẩn OpenAI) =====
+    const DEEPSEEK_BASE = "https://api.deepseek.com";
+    const DS_DEFAULT_MODELS = ["deepseek-flash", "deepseek-v4-pro"];
+    const isDs = m => typeof m === "string" && m.indexOf("deepseek:") === 0;
+    const dsId = m => String(m).slice(9);
+    const dsKey = () => String(store.get("gvh_ds_key", "") || "").trim();
+    const dsReady = () => !!dsKey();
+    const dsFallbackOn = () => store.get("gvh_ds_fallback", "1") !== "0";
+    const dsPrefModel = () => { const m = store.get("gvh_ds_pref", DS_DEFAULT_MODELS[0]); return m || DS_DEFAULT_MODELS[0]; };
+    function dsStoredModels() { try { const l = JSON.parse(store.get("gvh_ds_models", "[]")); return Array.isArray(l) ? l : []; } catch (e) { return []; } }
+
+    const hasAIKey = () => !!API_KEY || dsReady() || xkReady();
+
+    function requestDeepseek(prompt, image, id, onRetry, opts = {}) {
+        return new Promise((resolve, reject) => {
+            const key = dsKey();
+            if (!key) { reject(new Error("Chưa có DeepSeek API Key — nhập ở tab 🔑 API Key.")); return; }
+            const parts = opts.parts ? opts.parts.slice() : [{ text: prompt }];
+            const imgList = opts.parts ? [] : (opts.images || (image ? [image] : []));
+            imgList.forEach(im => { if (im && im.data && im.mime_type) parts.push({ inline_data: { mime_type: im.mime_type, data: im.data } }); });
+            const content = []; let hasImg = false;
+            parts.forEach(p => {
+                if (p.text) content.push({ type: "text", text: p.text });
+                else if (p.inline_data && p.inline_data.data) { hasImg = true; content.push({ type: "image_url", image_url: { url: `data:${p.inline_data.mime_type};base64,${p.inline_data.data}` } }); }
+            });
+            const sys = opts.system || SOLVER_SYSTEM;
+            const wantThink = THINK_MODE && opts.think !== false;
+
+            const send = (withImages, withThinkCfg) => new Promise((res, rej) => {
+                const c = withImages ? content : content.filter(x => x.type === "text");
+                const body = {
+                    model: id,
+                    max_tokens: 4096,
+                    messages: [
+                        { role: "system", content: sys },
+                        { role: "user", content: (c.length === 1 && c[0].type === "text") ? c[0].text : c }
+                    ]
+                };
+                if (withThinkCfg && id === "deepseek-flash") body.thinking = { type: wantThink ? "enabled" : "disabled" };
+                if (opts.json) body.response_format = { type: "json_object" };
+                if (!wantThink && opts.temperature !== undefined) body.temperature = opts.temperature;
+
+                gmx({
+                    method: "POST",
+                    url: DEEPSEEK_BASE + "/chat/completions",
+                    headers: { "Content-Type": "application/json", "Authorization": "Bearer " + key },
+                    data: JSON.stringify(body),
+                    timeout: wantThink ? 120000 : 60000,
+                    onload(r) {
+                        let data;
+                        try { data = JSON.parse(r.responseText); } catch (e) { const er = new Error("Phản hồi DeepSeek không đọc được (HTTP " + r.status + ")."); er.status = r.status; if (r.status >= 500) er.overloaded = true; rej(er); return; }
+                        if (r.status < 200 || r.status >= 300) {
+                            const msg = (data && data.error && (data.error.message || data.error)) || (data && data.message) || ("Lỗi HTTP " + r.status);
+                            let er;
+                            if (r.status === 401 || r.status === 403) er = new Error("DeepSeek API Key sai hoặc không hợp lệ.");
+                            else if (r.status === 402) er = new Error("Tài khoản DeepSeek hết số dư (Insufficient Balance).");
+                            else if (r.status === 429) er = new Error("DeepSeek đã hết lượt / bị giới hạn tốc độ.");
+                            else er = new Error("DeepSeek: " + String(msg).slice(0, 200));
+                            er.status = r.status;
+                            if (r.status >= 500) er.overloaded = true;
+                            rej(er); return;
+                        }
+                        let text = data && data.choices && data.choices[0] && data.choices[0].message ? data.choices[0].message.content : "";
+                        if (Array.isArray(text)) text = text.map(x => (x && x.text) || "").join("");
+                        text = String(text || "").replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
+                        if (!text) { const er = new Error("DeepSeek trả về nội dung trống."); er.overloaded = true; rej(er); return; }
+                        res({ candidates: [{ content: { parts: [{ text }] } }], _provider: "deepseek", _model: id });
+                    },
+                    onerror() { const e = new Error("Lỗi mạng kết nối DeepSeek API."); e.overloaded = true; rej(e); },
+                    ontimeout() { const e = new Error("DeepSeek phản hồi quá lâu."); e.overloaded = true; rej(e); }
+                }, { retries: wantThink ? 1 : 2, baseDelay: 1500, timeout: wantThink ? 120000 : 60000, onRetry });
+            });
+
+            (async () => {
+                try { return await send(true, true); }
+                catch (e) {
+                    if (e.status === 400 && /thinking/i.test(String(e.message))) {
+                        try { return await send(true, false); }
+                        catch (e2) {
+                            if (hasImg && (e2.status === 400 || e2.status === 415 || e2.status === 422) && opts.system !== OCR_SYSTEM) return await send(false, false);
+                            throw e2;
+                        }
+                    }
+                    if (hasImg && (e.status === 400 || e.status === 415 || e.status === 422) && opts.system !== OCR_SYSTEM) return await send(false, true);
+                    throw e;
+                }
+            })().then(resolve, reject);
+        });
+    }
+
+    function dsRebuildOptions() {
+        const g = document.getElementById("gvh-ds-group"), sel = document.getElementById("gvh-model");
+        if (!g || !sel) return;
+        const cur = sel.value;
+        const ids = [...new Set(DS_DEFAULT_MODELS.concat(dsStoredModels()))];
+        while (g.firstChild) g.removeChild(g.firstChild);
+        ids.forEach(id => {
+            const o = document.createElement("option");
+            o.value = "deepseek:" + id;
+            o.textContent = id === "deepseek-flash" ? "🐋 DeepSeek Flash (nhanh · đọc ảnh)"
+                : id === "deepseek-v4-pro" ? "🐋 DeepSeek V4 Pro (suy luận sâu · chỉ chữ)"
+                : "🐋 DeepSeek · " + id;
+            g.appendChild(o);
+        });
         if (cur) sel.value = cur;
     }
 
@@ -1941,24 +2049,38 @@ const GVH_ENGINE = (function () {
                 <div class="gvh-setting-group">
                     <span class="gvh-label">🧠 Model / Giới hạn số lần dùng mỗi ngày</span>
                     <select id="gvh-model">
+                        <option value="gemini-4-hydrogen">Gemini 4 Hydrogen</option>
                         <option value="gemini-3.8-flash">Gemini 3.8 Flash (20 lần/ngày)</option>
                         <option value="gemini-3.7-flash">Gemini 3.7 Flash (20 lần/ngày)</option>
                         <option value="gemini-3.6-flash">Gemini 3.6 Flash (20 lần/ngày)</option>
                         <option value="gemini-3.5-flash">Gemini 3.5 Flash (5 lần/ngày)</option>
                         <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash Lite (500 lần/ngày - Khuyên dùng)</option>
                         <option value="gemini-3.1-flash-lite">Gemini 3.1 Flash Lite (500 lần/ngày)</option>
+                        <optgroup label="🐋 DeepSeek" id="gvh-ds-group">
+                            <option value="deepseek:deepseek-flash">🐋 DeepSeek Flash (nhanh · đọc ảnh)</option>
+                            <option value="deepseek:deepseek-v4-pro">🐋 DeepSeek V4 Pro (suy luận sâu · chỉ chữ)</option>
+                        </optgroup>
                         <optgroup label="🆓 xKiro (free · nhanh)" id="gvh-xk-group">
                             <option value="xkiro:qwen/qwen3.7-flash:free">⚡ xKiro · qwen3.7-flash</option>
                         </optgroup>
                     </select>
                 </div>
                 <div class="gvh-setting-group">
+                    <span class="gvh-label">🐋 DeepSeek API Key</span>
+                    <input id="gvh-ds-key" class="gvh-input-field" type="password" placeholder="Dán DeepSeek API Key (sk-...) vào đây...">
+                    <label style="display:flex; gap:8px; align-items:center; font-size:12.5px; color:#cbd5e1; cursor:pointer; margin-top:8px;">
+                        <input type="checkbox" id="gvh-ds-fallback"> Tự chuyển sang DeepSeek khi Gemini hết lượt / quá tải
+                    </label>
+                    <button id="gvh-ds-refresh" class="gvh-secondary" style="width:100%; margin-top:8px; padding:9px 12px; border-radius:12px; border:1px solid rgba(255,255,255,0.1); cursor:pointer; font-size:12px; font-weight:600;">🔄 Lấy danh sách model từ DeepSeek</button>
+                    <div id="gvh-ds-status" style="font-size:11px; color:#94a3b8; margin-top:6px; line-height:1.5;">DeepSeek Flash hỗ trợ đọc ảnh & suy nghĩ kỹ; V4 Pro chỉ đọc chữ.</div>
+                </div>
+                <div class="gvh-setting-group">
                     <span class="gvh-label">🆓 xKiro — model MIỄN PHÍ (dự phòng khi Gemini hết lượt)</span>
-                    <input id="gvh-xk-key" type="password" placeholder="Dán key xKiro của bạn vào đây">
+                    <input id="gvh-xk-key" class="gvh-input-field" type="password" placeholder="Dán key xKiro của bạn vào đây">
                     <label style="display:flex; gap:8px; align-items:center; font-size:12.5px; color:#cbd5e1; cursor:pointer; margin-top:8px;">
                         <input type="checkbox" id="gvh-xk-fallback"> Tự chuyển sang xKiro khi Gemini hết lượt / quá tải
                     </label>
-                    <button id="gvh-xk-refresh" class="gvh-secondary" style="margin-top:8px;">🔄 Lấy danh sách model free từ xKiro</button>
+                    <button id="gvh-xk-refresh" class="gvh-secondary" style="width:100%; margin-top:8px; padding:9px 12px; border-radius:12px; border:1px solid rgba(255,255,255,0.1); cursor:pointer; font-size:12px; font-weight:600;">🔄 Lấy danh sách model free từ xKiro</button>
                     <div id="gvh-xk-status" style="font-size:11px; color:#94a3b8; margin-top:6px; line-height:1.5;">Chỉ giữ model FREE và loại NHANH (flash / lite / mini...). Model free thường không đọc được ảnh nên OCR ảnh vẫn ưu tiên Gemini.</div>
                 </div>
                 <div class="gvh-setting-group">
@@ -2094,7 +2216,10 @@ const GVH_ENGINE = (function () {
 
     $("gvh-theme-select").value = CURRENT_THEME;
     xkRebuildOptions();
+    dsRebuildOptions();
     $("gvh-model").value = MODEL;
+    $("gvh-ds-key").value = store.get("gvh_ds_key", "");
+    $("gvh-ds-fallback").checked = dsFallbackOn();
     $("gvh-xk-key").value = store.get("gvh_xk_key", "");
     $("gvh-xk-fallback").checked = xkFallbackOn();
     if (!$("gvh-model").value) { MODEL = "gemini-3.5-flash-lite"; $("gvh-model").value = MODEL; }
@@ -3251,7 +3376,9 @@ const GVH_ENGINE = (function () {
     let THINK_MODE = store.get("gvh_think", "1") !== "0";
     const THINK_UNSUPPORTED = new Set();
     function requestGemini(prompt, useSearch, image = null, model = MODEL, onRetry = null, opts = {}) {
+        if (isDs(model)) return requestDeepseek(prompt, image, dsId(model), onRetry, opts);
         if (isXk(model)) return requestXkiro(prompt, image, xkId(model), onRetry, opts);
+        if (!API_KEY && dsReady() && !useSearch) return requestDeepseek(prompt, image, dsPrefModel(), onRetry, opts);
         if (!API_KEY && xkReady() && !useSearch) return requestXkiro(prompt, image, xkPrefModel(), onRetry, opts);   // chưa có key Gemini -> dùng xKiro free
         const wantThink = THINK_MODE && opts.think !== false && !THINK_UNSUPPORTED.has(model);
         return requestGeminiOnce(prompt, useSearch, image, model, onRetry, Object.assign({}, opts, { _think: wantThink })).catch(err => {
@@ -3261,9 +3388,17 @@ const GVH_ENGINE = (function () {
             }
             throw err;
         }).catch(err => {
-            // Gemini hết lượt (429) hoặc Flash Lite vẫn quá tải -> thử model free của xKiro
+            // Gemini hết lượt (429) hoặc Flash Lite vẫn quá tải -> thử DeepSeek rồi xKiro free
             const quota = !!err && err.status === 429;
-            if (xkReady() && xkFallbackOn() && !useSearch && !opts._noXk && (quota || (err && err.overloaded && model === FALLBACK_MODEL))) {
+            const shouldFb = !useSearch && (quota || (err && err.overloaded && model === FALLBACK_MODEL));
+            if (shouldFb && dsReady() && dsFallbackOn() && !opts._noDs) {
+                console.info("[gvh] Gemini lỗi (" + (err.message || "") + ") -> chuyển sang DeepSeek: " + dsPrefModel());
+                return requestDeepseek(prompt, image, dsPrefModel(), onRetry, opts).catch(dsErr => {
+                    if (xkReady() && xkFallbackOn() && !opts._noXk) return requestXkiro(prompt, image, xkPrefModel(), onRetry, opts);
+                    throw dsErr;
+                });
+            }
+            if (shouldFb && xkReady() && xkFallbackOn() && !opts._noXk) {
                 console.info("[gvh] Gemini lỗi (" + (err.message || "") + ") -> chuyển sang xKiro free: " + xkPrefModel());
                 return requestXkiro(prompt, image, xkPrefModel(), onRetry, opts);
             }
@@ -3351,8 +3486,9 @@ const GVH_ENGINE = (function () {
     async function testAPI() {
         if (!hasAIKey()) throw new Error("Chưa nhập API key.");
         const statusEl = $("gvh-api-status");
+        const provider = isDs(MODEL) ? "DeepSeek" : isXk(MODEL) ? "xKiro" : API_KEY ? "Gemini" : dsReady() ? "DeepSeek" : "xKiro";
         statusEl.style.color = "#38bdf8";
-        statusEl.textContent = "🔄 Đang kiểm tra kết nối với Gemini...";
+        statusEl.textContent = `🔄 Đang kiểm tra kết nối với ${provider}...`;
         const data = await requestGemini("Trả lời từ: OK", false);
         const text = extractOutput(data);
         if (!text) throw new Error("API không hợp lệ hoặc sai Key.");
@@ -3415,7 +3551,7 @@ const GVH_ENGINE = (function () {
             try {
                 data = await requestGemini(prompt, useSearch, image, MODEL, onRetry);
             } catch (e1) {
-                if (e1.overloaded && MODEL !== FALLBACK_MODEL) {
+                if (e1.overloaded && MODEL !== FALLBACK_MODEL && API_KEY) {
                     setLoading(`🔁 ${MODEL} đang bận, chuyển sang ${FALLBACK_MODEL}...`);
                     data = await requestGemini(prompt, useSearch, image, FALLBACK_MODEL, onRetry);
                 } else throw e1;
@@ -3845,7 +3981,7 @@ const GVH_ENGINE = (function () {
         try {
             data = await requestGemini(prompt, false, null, MODEL, retry, opts);
         } catch (e1) {
-            if (e1.overloaded && MODEL !== FALLBACK_MODEL) {
+            if (e1.overloaded && MODEL !== FALLBACK_MODEL && API_KEY) {
                 onStatus(`🔁 ${MODEL} đang bận, chuyển sang ${FALLBACK_MODEL}...`);
                 data = await requestGemini(prompt, false, null, FALLBACK_MODEL, retry, opts);
             } else throw e1;
@@ -4086,27 +4222,65 @@ const GVH_ENGINE = (function () {
         const key = $("gvh-key").value.trim();
         const model = $("gvh-model").value;
         const st = $("gvh-api-status");
+        const dsInput = $("gvh-ds-key").value.trim();
         const xkInput = $("gvh-xk-key").value.trim();
-        if (!key && !isXk(model) && !xkInput && !xkReady()) {
+        if (!key && !dsInput && !dsReady() && !xkInput && !xkReady()) {
             st.style.color = "#f87171";
-            st.textContent = "⚠️ Vui lòng nhập API Key!";
+            st.textContent = "⚠️ Vui lòng nhập ít nhất một API Key!";
+            return;
+        }
+        if (isDs(model) && !dsInput && !dsReady()) {
+            st.style.color = "#f87171";
+            st.textContent = "⚠️ Bạn đang chọn model DeepSeek — hãy dán DeepSeek API Key!";
+            return;
+        }
+        if (isXk(model) && !xkInput && !xkReady()) {
+            st.style.color = "#f87171";
+            st.textContent = "⚠️ Bạn đang chọn model xKiro — hãy dán xKiro API Key!";
             return;
         }
         API_KEY = key;
         MODEL = model;
         store.set("gvh_api_key", key);
         store.set("gvh_model", model);
+        store.set("gvh_ds_key", dsInput);
+        store.set("gvh_ds_fallback", $("gvh-ds-fallback").checked ? "1" : "0");
         store.set("gvh_xk_key", xkInput);
         store.set("gvh_xk_fallback", $("gvh-xk-fallback").checked ? "1" : "0");
+        if (isDs(model)) store.set("gvh_ds_pref", dsId(model));
         if (isXk(model)) store.set("gvh_xk_pref", xkId(model));
         try {
             await testAPI();
+            const label = isDs(MODEL) ? "DeepSeek" : isXk(MODEL) ? "xKiro (free)" : API_KEY ? "Gemini" : dsReady() ? "DeepSeek" : "xKiro (free)";
             st.style.color = "#34d399";
-            st.textContent = "✓ Kết nối thành công với " + ((isXk(MODEL) || !API_KEY) ? "xKiro (free)" : "Gemini") + "!";
+            st.textContent = "✓ Kết nối thành công với " + label + "!";
         } catch (e) {
             st.style.color = "#f87171";
             st.textContent = "❌ " + e.message;
         }
+    };
+
+    $("gvh-ds-refresh").onclick = () => {
+        const ds = $("gvh-ds-status");
+        const key = ($("gvh-ds-key").value.trim() || dsKey());
+        if (!key) { ds.style.color = "#f87171"; ds.textContent = "⚠️ Hãy dán DeepSeek API Key vào ô trên rồi bấm lại."; return; }
+        ds.style.color = "#38bdf8"; ds.textContent = "🔄 Đang lấy danh sách model...";
+        gmx({
+            method: "GET", url: DEEPSEEK_BASE + "/models", headers: { "Authorization": "Bearer " + key }, timeout: 20000,
+            onload(r) {
+                try {
+                    const d = JSON.parse(r.responseText);
+                    if (r.status < 200 || r.status >= 300) throw new Error((d && d.error && d.error.message) || ("HTTP " + r.status));
+                    const list = (d.data || d.models || []).map(m => (typeof m === "string" ? m : m && m.id)).filter(Boolean);
+                    store.set("gvh_ds_models", JSON.stringify(list));
+                    dsRebuildOptions();
+                    ds.style.color = "#34d399";
+                    ds.textContent = list.length ? `✓ Đã cập nhật ${list.length} model DeepSeek: ` + list.join(", ") : "ℹ️ Không thấy model nào trong tài khoản.";
+                } catch (e) { ds.style.color = "#f87171"; ds.textContent = "❌ " + e.message; }
+            },
+            onerror() { ds.style.color = "#f87171"; ds.textContent = "❌ Lỗi mạng khi kết nối DeepSeek."; },
+            ontimeout() { ds.style.color = "#f87171"; ds.textContent = "❌ DeepSeek phản hồi quá lâu."; }
+        }, { retries: 1, baseDelay: 1000, timeout: 20000 });
     };
 
     $("gvh-xk-refresh").onclick = () => {
@@ -4604,7 +4778,7 @@ const GVH_ENGINE = (function () {
         try {
             data = await requestGemini("", false, null, MODEL, onRetry, opts);
         } catch (e) {
-            if (e.overloaded && MODEL !== FALLBACK_MODEL) data = await requestGemini("", false, null, FALLBACK_MODEL, onRetry, opts);
+            if (e.overloaded && MODEL !== FALLBACK_MODEL && API_KEY) data = await requestGemini("", false, null, FALLBACK_MODEL, onRetry, opts);
             else throw e;
         }
         return extractOutput(data);
