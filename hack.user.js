@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name        toolkit cheat engine
 // @namespace   local.gemini.vio.redesigned.ultra
-// @version     4.0
-// @description v4.0 Clean Studio UI redesign: modern intuitive layout, toggle switches, accordion API providers, theme swatches, Smart Auto Key Router, persistent chat history
+// @version     4.1
+// @description v4.1 Clean Studio UI + Community Chat Room (Firebase), persistent chat history, Smart Auto Key Router, Gemini Helium
 // @match       https://vio.edu.vn/*
 // @match       https://www.vio.edu.vn/*
 // @match       https://violympic.vn/*
@@ -1094,7 +1094,7 @@ const GVH_ENGINE = (function () {
     const MASTER_HASH = "112da6872bacd59423b535f3a1e55c7530330cfdcdb16745ed6a7a5b12c95cf4";
 
     // ===== PHIÊN BẢN & CẬP NHẬT TỪ XA =====
-    const FALLBACK_VERSION = "4.0";
+    const FALLBACK_VERSION = "4.1";
     const CURRENT_VERSION = (typeof GM_info !== "undefined" && GM_info.script && GM_info.script.version) || FALLBACK_VERSION;
     const UPDATE_URL = "https://github.com/zzbinzee06-dev/hack-vioedu/raw/refs/heads/main/hack.user.js";
     const VER_RE = /^\d+(\.\d+){0,3}$/;
@@ -1551,9 +1551,70 @@ const GVH_ENGINE = (function () {
             }
             .gvh-tab-btn {
                 flex: 1 1 0; background: transparent; border: 1px solid transparent;
-                color: #94a3b8; padding: 7px 4px; border-radius: 10px; font-size: 11.5px; font-weight: 600;
+                color: #94a3b8; padding: 7px 3px; border-radius: 10px; font-size: 11px; font-weight: 600;
                 cursor: pointer; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
             }
+            .gvh-unread-dot {
+                display: none; width: 7px; height: 7px; border-radius: 50%; background: #ef4444;
+                box-shadow: 0 0 6px #ef4444; margin-left: 4px; vertical-align: 1px;
+            }
+            .gvh-unread-dot.on { display: inline-block; }
+
+            /* Phòng chat cộng đồng */
+            #gvh-room-bar {
+                display: flex; align-items: center; gap: 6px; padding: 7px 12px; flex-shrink: 0;
+                background: rgba(255, 255, 255, 0.025); border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+                flex-wrap: wrap;
+            }
+            #gvh-room-status { font-size: 11px; color: #94a3b8; font-weight: 600; margin-left: auto; }
+            #gvh-room-pin {
+                display: none; padding: 7px 12px; flex-shrink: 0; font-size: 11.5px; line-height: 1.45;
+                background: rgba(245, 158, 11, 0.14); border-bottom: 1px solid rgba(245, 158, 11, 0.35);
+                color: #fde68a; white-space: pre-wrap; word-break: break-word;
+            }
+            #gvh-room-list {
+                flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px;
+                overscroll-behavior: contain;
+            }
+            .gvh-rm-item { display: flex; flex-direction: column; max-width: 86%; align-self: flex-start; animation: gvhMsgIn .18s ease; }
+            .gvh-rm-item.mine { align-self: flex-end; }
+            .gvh-rm-head { display: flex; align-items: center; gap: 5px; font-size: 10.5px; color: #94a3b8; margin-bottom: 3px; padding: 0 4px; }
+            .gvh-rm-item.mine .gvh-rm-head { justify-content: flex-end; }
+            .gvh-rm-name { font-weight: 700; color: #cbd5e1; }
+            .gvh-rm-badge { font-size: 9.5px; font-weight: 800; padding: 1px 5px; border-radius: 6px; }
+            .gvh-rm-badge.admin { background: rgba(245, 158, 11, 0.25); color: #fbbf24; }
+            .gvh-rm-badge.vip { background: rgba(168, 85, 247, 0.25); color: #d8b4fe; }
+            .gvh-rm-bubble {
+                position: relative; padding: 9px 12px; border-radius: 13px; font-size: ${FONT_SIZE}px;
+                line-height: 1.5; white-space: pre-wrap; word-break: break-word;
+                background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.09); color: #f1f5f9;
+                border-bottom-left-radius: 4px;
+            }
+            .gvh-rm-item.mine .gvh-rm-bubble {
+                background: linear-gradient(135deg, ${t.grad1}, ${t.grad2}); border: none; color: #fff;
+                border-bottom-left-radius: 13px; border-bottom-right-radius: 4px; box-shadow: 0 3px 12px ${t.glow};
+            }
+            .gvh-rm-del {
+                background: transparent; border: none; color: #f87171; cursor: pointer; font-size: 11px;
+                padding: 0 3px; opacity: .75;
+            }
+            .gvh-rm-del:hover { opacity: 1; }
+            #gvh-room-input-area {
+                padding: 10px 12px 12px; flex-shrink: 0; display: flex; gap: 8px; align-items: flex-end;
+                background: rgba(2, 6, 23, 0.5); border-top: 1px solid rgba(255, 255, 255, 0.08);
+            }
+            #gvh-room-input {
+                flex: 1; height: 40px; max-height: 96px; box-sizing: border-box; resize: none;
+                background: rgba(15, 23, 42, 0.78); color: #f8fafc; border: 1px solid rgba(255, 255, 255, 0.12);
+                border-radius: 12px; padding: 9px 12px; outline: none; font-size: 12.5px; font-family: inherit;
+            }
+            #gvh-room-input:focus { border-color: ${t.light}; box-shadow: 0 0 0 2.5px ${t.glow}; }
+            #gvh-room-send {
+                border: none; border-radius: 11px; padding: 0 14px; height: 40px; cursor: pointer; flex-shrink: 0;
+                background: linear-gradient(135deg, ${t.grad1}, ${t.grad2}); color: #fff; font-weight: 700; font-size: 12.5px;
+                box-shadow: 0 4px 12px ${t.glow};
+            }
+            #gvh-room-send:hover { filter: brightness(1.07); }
             .gvh-tab-btn:hover { background: rgba(255, 255, 255, 0.06); color: #e2e8f0; }
             .gvh-tab-btn.active {
                 background: linear-gradient(135deg, ${t.grad1}, ${t.grad2}); color: #fff; font-weight: 700;
@@ -1999,11 +2060,12 @@ const GVH_ENGINE = (function () {
 
         <div id="gvh-nav-tabs">
             <button class="gvh-tab-btn active" data-tab="tab-chat">🤖 Giải</button>
+            <button class="gvh-tab-btn" data-tab="tab-room">💬 Chat<span id="gvh-room-badge" class="gvh-unread-dot"></span></button>
             <button class="gvh-tab-btn" data-tab="tab-notes">📝 Note</button>
             <button class="gvh-tab-btn" data-tab="tab-apikey">🔑 API</button>
-            <button class="gvh-tab-btn" data-tab="tab-appearance">🎨 Giao diện</button>
-            <button class="gvh-tab-btn" data-tab="tab-settings">⚙ Cài đặt</button>
-            ${isAdmin ? `<button class="gvh-tab-btn" data-tab="tab-admin" style="color:#fbbf24;">👑 Admin</button>` : ''}
+            <button class="gvh-tab-btn" data-tab="tab-appearance">🎨 Đẹp</button>
+            <button class="gvh-tab-btn" data-tab="tab-settings">⚙ Cài</button>
+            ${isAdmin ? `<button class="gvh-tab-btn" data-tab="tab-admin" style="color:#fbbf24;">👑</button>` : ''}
         </div>
 
         <div id="tab-chat" class="gvh-tab-content active">
@@ -2052,6 +2114,22 @@ const GVH_ENGINE = (function () {
                     </div>
                 </div>
                 <div id="gvh-status"></div>
+            </div>
+        </div>
+
+        <div id="tab-room" class="gvh-tab-content">
+            <div id="gvh-room-bar">
+                <button id="gvh-room-nick-btn" class="gvh-chip" title="Đổi tên hiển thị trong phòng chat">✏️ Biệt danh</button>
+                ${isAdmin ? `<button id="gvh-room-pin-btn" class="gvh-chip" title="Ghim / gỡ thông báo đầu phòng chat">📌 Ghim</button><button id="gvh-room-clear-btn" class="gvh-chip" style="color:#fca5a5;" title="Xóa sạch phòng chat">🧹 Xóa hết</button>` : ''}
+                <span id="gvh-room-status">● Phòng chat chung</span>
+            </div>
+            <div id="gvh-room-pin"></div>
+            <div id="gvh-room-list">
+                <div style="text-align:center; color:#94a3b8; margin-top:40px; font-size:12.5px;">Đang tải tin nhắn phòng chat...</div>
+            </div>
+            <div id="gvh-room-input-area">
+                <textarea id="gvh-room-input" maxlength="500" placeholder="Nhắn tin với mọi người (Enter để gửi)..."></textarea>
+                <button id="gvh-room-send" type="button">Gửi ➤</button>
             </div>
         </div>
 
@@ -2966,6 +3044,7 @@ const GVH_ENGINE = (function () {
     function switchTab(tabId) {
         document.querySelectorAll(".gvh-tab-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === tabId));
         document.querySelectorAll(".gvh-tab-content").forEach(c => c.classList.toggle("active", c.id === tabId));
+        if (tabId === "tab-room") onEnterRoomTab();
         if (tabId === "tab-notes") renderNotes();
         if (tabId === "tab-apikey") renderKeyHealth();
         if (tabId === "tab-settings") loadDevicesInfo();
@@ -3510,7 +3589,20 @@ const GVH_ENGINE = (function () {
                 bNote.onclick = () => {
                     if (addNoteItem(text)) showToast("💾 Đã lưu vào tab Ghi Chú!");
                 };
-                bar.append(info, bCopy, bNote);
+                const bShare = document.createElement("button");
+                bShare.className = "gvh-msg-act";
+                bShare.textContent = "📤 Chat";
+                bShare.title = "Chia sẻ đáp án này sang phòng Chat chung";
+                bShare.onclick = () => {
+                    switchTab("tab-room");
+                    const inp = $("gvh-room-input");
+                    if (inp) {
+                        inp.value = String(text || "").trim().slice(0, 480);
+                        inp.focus();
+                        showToast("📤 Đã điền đáp án — bấm Enter để gửi lên phòng chat!");
+                    }
+                };
+                bar.append(info, bCopy, bNote, bShare);
                 if (meta.retryPrompt) {
                     const bRetry = document.createElement("button");
                     bRetry.className = "gvh-msg-act";
@@ -5809,12 +5901,248 @@ const GVH_ENGINE = (function () {
         }).observe(er, { childList: true, characterData: true, subtree: true });
     })();
 
+    // ============================================================
+    // 💬 PHÒNG CHAT CỘNG ĐỒNG (FIREBASE REALTIME DATABASE)
+    // ============================================================
+    let roomLastKey = "";
+    let roomLastSeenKey = store.get("gvh_room_seen", "");
+    let roomLastSendAt = 0;
+    let roomPolling = false;
+    let roomTimer = null;
+
+    function getRoomNick() {
+        const custom = String(store.get("gvh_room_nick", "") || "").trim();
+        if (custom) return custom.slice(0, 24);
+        const s = readSession();
+        if (!s) return "Khách";
+        return s.type === "admin" ? "Admin" : String(s.key || "User").slice(0, 24);
+    }
+
+    function isRoomActive() {
+        const tab = $("tab-room");
+        return UNLOCKED && !document.hidden && panel.classList.contains("gvh-show") && !!tab && tab.classList.contains("active");
+    }
+
+    function setRoomUnread(on) {
+        const b = $("gvh-room-badge");
+        if (b) b.classList.toggle("on", !!on);
+    }
+
+    function formatRoomTime(ts) {
+        const d = new Date(ts || Date.now());
+        if (isNaN(d.getTime())) return "";
+        return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")} ${d.getDate()}/${d.getMonth() + 1}`;
+    }
+
+    function fetchRoomData() {
+        return new Promise((resolve, reject) => {
+            gmx({
+                method: "GET",
+                url: `${FIREBASE_URL}/chat_room/messages.json?orderBy=%22$key%22&limitToLast=50`,
+                timeout: 8000,
+                onload(res) {
+                    if (res.status < 200 || res.status >= 300) { reject(new Error("HTTP " + res.status)); return; }
+                    try { resolve(JSON.parse(res.responseText) || {}); } catch (e) { resolve({}); }
+                },
+                onerror: () => reject(new Error("network")),
+                ontimeout: () => reject(new Error("timeout"))
+            }, { retries: 1, baseDelay: 500 });
+        });
+    }
+
+    function renderRoomMessages(data, forceScroll = false) {
+        const listEl = $("gvh-room-list");
+        if (!listEl) return;
+        const nearBottom = forceScroll || (listEl.scrollHeight - listEl.scrollTop - listEl.clientHeight < 70);
+        const ids = Object.keys(data || {}).sort();
+        if (!ids.length) {
+            listEl.innerHTML = `<div style="text-align:center; color:#94a3b8; margin-top:40px; font-size:12.5px;">Chưa có tin nhắn nào.<br>Hãy gửi lời chào đầu tiên tới mọi người nhé! 👋</div>`;
+            return;
+        }
+        listEl.innerHTML = ids.map(id => {
+            const m = data[id] || {};
+            const mine = m.dev === DEVICE_ID;
+            const roleBadge = m.role === "admin" ? `<span class="gvh-rm-badge admin">👑 Admin</span>`
+                : m.role === "vip" ? `<span class="gvh-rm-badge vip">⭐ VIP</span>` : "";
+            const delBtn = isAdmin ? `<button class="gvh-rm-del" data-rm-del="${escapeHtml(id)}" title="Xóa tin này">✕</button>` : "";
+            return `
+                <div class="gvh-rm-item${mine ? " mine" : ""}">
+                    <div class="gvh-rm-head">
+                        <span class="gvh-rm-name">${escapeHtml(String(m.nick || "Ẩn danh").slice(0, 24))}</span>
+                        ${roleBadge}
+                        <span>${escapeHtml(formatRoomTime(m.ts))}</span>
+                        ${delBtn}
+                    </div>
+                    <div class="gvh-rm-bubble">${escapeHtml(String(m.text || ""))}</div>
+                </div>`;
+        }).join("");
+        if (nearBottom) listEl.scrollTop = listEl.scrollHeight;
+    }
+
+    async function loadRoomPinned() {
+        const pinEl = $("gvh-room-pin");
+        if (!pinEl) return;
+        try {
+            const p = await fbRequest("GET", "chat_room/pinned");
+            if (p && p.text) {
+                pinEl.textContent = "📌 Ghim: " + String(p.text).slice(0, 300);
+                pinEl.style.display = "block";
+            } else {
+                pinEl.style.display = "none";
+            }
+        } catch (e) {}
+    }
+
+    async function pollRoom(forceRender = false) {
+        if (roomPolling || !UNLOCKED || document.hidden || navigator.onLine === false) return;
+        if (!panel.classList.contains("gvh-show")) return;
+        roomPolling = true;
+        const st = $("gvh-room-status");
+        try {
+            const data = await fetchRoomData();
+            const ids = Object.keys(data || {}).sort();
+            const newest = ids.length ? ids[ids.length - 1] : "";
+            const active = isRoomActive();
+            if (active) {
+                if (forceRender || newest !== roomLastKey) {
+                    renderRoomMessages(data, forceRender);
+                }
+                if (newest) {
+                    roomLastSeenKey = newest;
+                    store.set("gvh_room_seen", newest);
+                }
+                setRoomUnread(false);
+                if (st) st.textContent = `● ${ids.length} tin • ${getRoomNick()}`;
+            } else if (newest && newest !== roomLastSeenKey && data[newest] && data[newest].dev !== DEVICE_ID) {
+                setRoomUnread(true);
+            }
+            roomLastKey = newest;
+        } catch (e) {
+            if (isRoomActive() && st) st.textContent = "⚠️ Lỗi tải chat (kiểm tra Rules chat_room)";
+        } finally {
+            roomPolling = false;
+        }
+    }
+
+    function scheduleRoomPoll() {
+        clearTimeout(roomTimer);
+        if (!UNLOCKED) return;
+        const delay = isRoomActive() ? 2500 : 15000;
+        roomTimer = setTimeout(async () => {
+            await pollRoom(false);
+            scheduleRoomPoll();
+        }, delay);
+    }
+
+    function onEnterRoomTab() {
+        setRoomUnread(false);
+        loadRoomPinned();
+        pollRoom(true);
+        scheduleRoomPoll();
+    }
+
+    async function sendRoomMessage() {
+        const inp = $("gvh-room-input"), sendBtn = $("gvh-room-send");
+        const text = (inp.value || "").trim().slice(0, 500);
+        if (!text) return;
+        const now = Date.now();
+        if (now - roomLastSendAt < 2000) {
+            showToast("⏳ Đợi 2 giây trước khi gửi tin tiếp theo!");
+            return;
+        }
+        roomLastSendAt = now;
+        sendBtn.disabled = true;
+        const s = readSession();
+        const payload = {
+            nick: getRoomNick(),
+            key: s && s.type === "key" ? String(s.key || "") : "admin",
+            role: isAdmin ? "admin" : IS_VIP ? "vip" : "user",
+            dev: DEVICE_ID,
+            text,
+            ts: now
+        };
+        try {
+            await new Promise((resolve, reject) => {
+                gmx({
+                    method: "POST",
+                    url: `${FIREBASE_URL}/chat_room/messages.json`,
+                    headers: { "Content-Type": "application/json" },
+                    data: JSON.stringify(payload),
+                    timeout: 8000,
+                    onload(res) {
+                        if (res.status < 200 || res.status >= 300) reject(new Error("HTTP " + res.status));
+                        else resolve();
+                    },
+                    onerror: () => reject(new Error("Lỗi mạng")),
+                    ontimeout: () => reject(new Error("Quá thời gian chờ"))
+                }, { retries: 1, baseDelay: 500 });
+            });
+            inp.value = "";
+            await pollRoom(true);
+        } catch (e) {
+            showToast("❌ Gửi thất bại: " + (e && e.message || "lỗi Firebase Rules"));
+        } finally {
+            sendBtn.disabled = false;
+            inp.focus();
+        }
+    }
+
+    $("gvh-room-send").onclick = sendRoomMessage;
+    $("gvh-room-input").addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendRoomMessage(); }
+    });
+    $("gvh-room-nick-btn").onclick = () => {
+        const cur = getRoomNick();
+        const next = prompt("Đặt tên hiển thị trong phòng chat (tối đa 24 ký tự):", cur);
+        if (next === null) return;
+        const clean = next.trim().slice(0, 24);
+        store.set("gvh_room_nick", clean);
+        showToast("✓ Tên chat: " + getRoomNick());
+        pollRoom(false);
+    };
+    $("gvh-room-list").addEventListener("click", async (e) => {
+        if (!isAdmin) return;
+        const b = e.target.closest && e.target.closest("[data-rm-del]");
+        if (!b) return;
+        const id = b.getAttribute("data-rm-del");
+        if (!confirm("Xóa tin nhắn này khỏi phòng chat?")) return;
+        try {
+            await fbRequest("DELETE", `chat_room/messages/${encodeURIComponent(id)}`);
+            pollRoom(true);
+            showToast("🗑 Đã xóa tin nhắn!");
+        } catch (err) { showToast("❌ Không xóa được tin!"); }
+    });
+    if (isAdmin) {
+        $("gvh-room-pin-btn").onclick = async () => {
+            const cur = ($("gvh-room-pin").textContent || "").replace(/^📌 Ghim:\s*/, "");
+            const next = prompt("Nhập thông báo ghim ở đầu phòng chat (để trống = gỡ ghim):", cur);
+            if (next === null) return;
+            try {
+                const clean = next.trim().slice(0, 300);
+                if (clean) await fbRequest("PUT", "chat_room/pinned", { text: clean, by: getRoomNick(), ts: Date.now() });
+                else await fbRequest("DELETE", "chat_room/pinned");
+                loadRoomPinned();
+                showToast(clean ? "📌 Đã ghim thông báo!" : "📌 Đã gỡ ghim!");
+            } catch (e) { showToast("❌ Không cập nhật được ghim!"); }
+        };
+        $("gvh-room-clear-btn").onclick = async () => {
+            if (!confirm("Xóa SẠCH toàn bộ tin nhắn trong phòng chat cộng đồng?")) return;
+            try {
+                await fbRequest("DELETE", "chat_room/messages");
+                roomLastKey = "";
+                pollRoom(true);
+                showToast("🧹 Đã dọn sạch phòng chat!");
+            } catch (e) { showToast("❌ Không xóa được phòng chat!"); }
+        };
+    }
+
     restoreSavedChat();
     updateQuickBar();
     applyVipUI();
     renderUpdateUI();
+    scheduleRoomPoll();
     setTimeout(maybeAutoCheck, 2500);
     setInterval(maybeAutoCheck, 5 * 60 * 1000);
-    document.addEventListener("visibilitychange", () => { if (!document.hidden) maybeAutoCheck(); });
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) { maybeAutoCheck(); pollRoom(false); } });
 
 })();
