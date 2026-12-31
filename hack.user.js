@@ -7,7 +7,6 @@
 // @match       https://www.vio.edu.vn/*
 // @match       https://violympic.vn/*
 // @match       https://www.violympic.vn/*
-// @match       https://ioe.vn/*
 // @require     https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js
 // @grant       GM_xmlhttpRequest
 // @grant       GM_getValue
@@ -30,7 +29,7 @@ const GVH_ENGINE = (function () {
     "use strict";
     const UI_SEL = "#gvh-panel, #gvh-button, #gvh-lock-screen";
     const SKIP_BOUNDS = "nav, header, footer, aside, .menu, .sidebar, [class*='footer' i], [id*='footer' i], [class*='navbar' i]";
-    const ALLOWED_PARENT = /(^|\.)(vio\.edu\.vn|violympic\.vn|ioe\.vn)$/i;
+    const ALLOWED_PARENT = /(^|\.)(vio\.edu\.vn|violympic\.vn)$/i;
     const BAD_XML = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g;
     const sleep = ms => new Promise(r => setTimeout(r, ms));
     const withTimeout = (p, ms, label) => new Promise((res, rej) => {
@@ -1192,7 +1191,8 @@ const GVH_ENGINE = (function () {
         MODEL = "gemini-3.5-flash-lite";
         store.set("gvh_model", MODEL);
     }
-    let SOLVE_MODE = store.get("gvh_solve_mode", "detail"); // detail | fast | english | math
+    let SOLVE_MODE = store.get("gvh_solve_mode", "detail"); // detail | fast | math
+    if (SOLVE_MODE === "english") { SOLVE_MODE = "detail"; store.set("gvh_solve_mode", SOLVE_MODE); }
     let CHAT_CONTEXT_ON = store.get("gvh_chat_ctx", "1") !== "0";
     let CHAT_HISTORY = []; // [{ role: "user"|"model", text }]
     const MAX_SAVED_CHAT = 50;
@@ -2088,7 +2088,6 @@ const GVH_ENGINE = (function () {
                 <select id="gvh-mode-select" title="Chế độ giải bài">
                     <option value="detail">🎯 Chi tiết</option>
                     <option value="fast">⚡ Nhanh</option>
-                    <option value="english">🇬🇧 IOE</option>
                     <option value="math">📐 Toán</option>
                 </select>
                 <button id="gvh-quick-think" class="gvh-chip" title="Bật/tắt suy nghĩ kỹ">🧠 Suy nghĩ</button>
@@ -2139,7 +2138,7 @@ const GVH_ENGINE = (function () {
                     <input id="gvh-room-nick-input" type="text" maxlength="24" placeholder="Đặt tên của bạn...">
                     <button id="gvh-room-nick-save" type="button">Lưu</button>
                 </div>
-                ${isAdmin ? `<button id="gvh-room-pin-btn" class="gvh-chip" title="Ghim / gỡ thông báo đầu phòng chat">📌 Ghim</button><button id="gvh-room-clear-btn" class="gvh-chip" style="color:#fca5a5;" title="Xóa sạch phòng chat">🧹 Xóa hết</button>` : ''}
+                ${isAdmin ? `<button id="gvh-room-pin-btn" class="gvh-chip" title="Ghim / gỡ thông báo đầu phòng chat">📌 Ghim</button><button id="gvh-room-clear-btn" class="gvh-chip" style="color:#fca5a5; border-color:rgba(239,68,68,0.4);" title="Admin: Xóa sạch toàn bộ tin nhắn">🧹 Xóa sạch tin</button>` : ''}
                 <span id="gvh-room-status">● Phòng chat chung</span>
             </div>
             <div id="gvh-room-pin"></div>
@@ -2868,6 +2867,9 @@ const GVH_ENGINE = (function () {
         UNLOCKED = true;
         lockScreen.style.display = "none";
         btn.style.display = "flex";
+        const nickEl = $("gvh-room-nick-input");
+        if (nickEl) nickEl.value = getRoomNick();
+        scheduleRoomPoll();
     }
 
     async function verifyKey() {
@@ -3701,10 +3703,7 @@ const GVH_ENGINE = (function () {
 
     function getSolverSystem() {
         if (SOLVE_MODE === "fast") {
-            return "Bạn là trợ lý giải bài VioEdu, Violympic, IOE siêu nhanh và chính xác. Hãy tự kiểm tra kỹ trong đầu rồi trả lời NGẮN GỌN NHẤT: chỉ ghi 1-2 dòng giải thích cốt lõi (nếu cần) và dòng cuối ghi 'ĐÁP ÁN:' + IN ĐẬM đáp án cuối cùng.\n" + FORMAT_RULES;
-        }
-        if (SOLVE_MODE === "english") {
-            return "Bạn là giáo viên Tiếng Anh chuyên luyện thi IOE. Kiểm tra kỹ ngữ pháp, thì, giới từ, từ loại, chính tả, trọng âm và ngữ cảnh. Giải thích ngắn gọn vì sao chọn đáp án đó (bằng tiếng Việt), dòng cuối ghi 'ĐÁP ÁN:' rồi IN ĐẬM đáp án chính xác từng chữ cái/dấu câu.\n" + FORMAT_RULES;
+            return "Bạn là trợ lý giải bài VioEdu, Violympic siêu nhanh và chính xác. Hãy tự kiểm tra kỹ trong đầu rồi trả lời NGẮN GỌN NHẤT: chỉ ghi 1-2 dòng giải thích cốt lõi (nếu cần) và dòng cuối ghi 'ĐÁP ÁN:' + IN ĐẬM đáp án cuối cùng.\n" + FORMAT_RULES;
         }
         if (SOLVE_MODE === "math") {
             return "Bạn là giáo sư toán học giải bài VioEdu / Violympic nâng cao. Luôn đặt ẩn/vẽ lập luận chặt chẽ, kiểm tra mọi trường hợp biên và thử lại bằng cách thứ 2 trước khi chốt. Dòng cuối ghi 'ĐÁP ÁN:' rồi IN ĐẬM kết quả.\n" + CAREFUL_RULES + "\n" + FORMAT_RULES;
@@ -5954,11 +5953,9 @@ const GVH_ENGINE = (function () {
     }
 
     function fetchRoomData() {
-        return new Promise((resolve, reject) => {
+        const getUrl = url => new Promise((resolve, reject) => {
             gmx({
-                method: "GET",
-                url: `${FIREBASE_URL}/chat_room/messages.json?orderBy=%22$key%22&limitToLast=50`,
-                timeout: 8000,
+                method: "GET", url, timeout: 8000,
                 onload(res) {
                     if (res.status < 200 || res.status >= 300) { reject(new Error("HTTP " + res.status)); return; }
                     try { resolve(JSON.parse(res.responseText) || {}); } catch (e) { resolve({}); }
@@ -5967,6 +5964,14 @@ const GVH_ENGINE = (function () {
                 ontimeout: () => reject(new Error("timeout"))
             }, { retries: 1, baseDelay: 500 });
         });
+        return getUrl(`${FIREBASE_URL}/chat_room/messages.json?orderBy=%22$key%22&limitToLast=50`).catch(() =>
+            getUrl(`${FIREBASE_URL}/chat_room/messages.json`).then(all => {
+                const keys = Object.keys(all || {}).sort().slice(-50);
+                const out = {};
+                keys.forEach(k => { out[k] = all[k]; });
+                return out;
+            })
+        );
     }
 
     function renderRoomMessages(data, forceScroll = false) {
