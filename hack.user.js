@@ -1566,6 +1566,21 @@ const GVH_ENGINE = (function () {
                 background: rgba(255, 255, 255, 0.025); border-bottom: 1px solid rgba(255, 255, 255, 0.07);
                 flex-wrap: wrap;
             }
+            .gvh-room-nick-wrap {
+                display: inline-flex; align-items: center; gap: 4px;
+                background: rgba(2, 6, 23, 0.55); border: 1px solid rgba(255, 255, 255, 0.12);
+                border-radius: 999px; padding: 2px 4px 2px 9px;
+            }
+            .gvh-room-nick-wrap:focus-within { border-color: ${t.light}; }
+            #gvh-room-nick-input {
+                width: 112px; background: transparent; border: none; color: #f8fafc;
+                font-size: 11.5px; font-weight: 600; outline: none; padding: 2px 0;
+            }
+            #gvh-room-nick-save {
+                background: ${t.primary}; border: none; color: #fff; border-radius: 999px;
+                padding: 2px 8px; font-size: 10.5px; font-weight: 700; cursor: pointer;
+            }
+            #gvh-room-nick-save:hover { filter: brightness(1.1); }
             #gvh-room-status { font-size: 11px; color: #94a3b8; font-weight: 600; margin-left: auto; }
             #gvh-room-pin {
                 display: none; padding: 7px 12px; flex-shrink: 0; font-size: 11.5px; line-height: 1.45;
@@ -2119,7 +2134,11 @@ const GVH_ENGINE = (function () {
 
         <div id="tab-room" class="gvh-tab-content">
             <div id="gvh-room-bar">
-                <button id="gvh-room-nick-btn" class="gvh-chip" title="Đổi tên hiển thị trong phòng chat">✏️ Biệt danh</button>
+                <div class="gvh-room-nick-wrap" title="Nhập tên hiển thị của bạn trong phòng chat">
+                    <span style="font-size:11px; color:#94a3b8;">👤</span>
+                    <input id="gvh-room-nick-input" type="text" maxlength="24" placeholder="Đặt tên của bạn...">
+                    <button id="gvh-room-nick-save" type="button">Lưu</button>
+                </div>
                 ${isAdmin ? `<button id="gvh-room-pin-btn" class="gvh-chip" title="Ghim / gỡ thông báo đầu phòng chat">📌 Ghim</button><button id="gvh-room-clear-btn" class="gvh-chip" style="color:#fca5a5;" title="Xóa sạch phòng chat">🧹 Xóa hết</button>` : ''}
                 <span id="gvh-room-status">● Phòng chat chung</span>
             </div>
@@ -6051,6 +6070,10 @@ const GVH_ENGINE = (function () {
             return;
         }
         roomLastSendAt = now;
+        const nickEl = $("gvh-room-nick-input");
+        if (nickEl && nickEl.value.trim()) {
+            store.set("gvh_room_nick", nickEl.value.trim().slice(0, 24));
+        }
         sendBtn.disabled = true;
         const s = readSession();
         const payload = {
@@ -6091,15 +6114,23 @@ const GVH_ENGINE = (function () {
     $("gvh-room-input").addEventListener("keydown", (e) => {
         if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendRoomMessage(); }
     });
-    $("gvh-room-nick-btn").onclick = () => {
-        const cur = getRoomNick();
-        const next = prompt("Đặt tên hiển thị trong phòng chat (tối đa 24 ký tự):", cur);
-        if (next === null) return;
-        const clean = next.trim().slice(0, 24);
+    function saveRoomNick(silent = false) {
+        const inp = $("gvh-room-nick-input");
+        if (!inp) return;
+        const clean = inp.value.trim().slice(0, 24);
         store.set("gvh_room_nick", clean);
-        showToast("✓ Tên chat: " + getRoomNick());
-        pollRoom(false);
-    };
+        inp.value = getRoomNick();
+        if (!silent) showToast("✓ Đã đặt tên chat: " + getRoomNick());
+        const st = $("gvh-room-status");
+        if (st) st.textContent = st.textContent.replace(/•.*$/, "• " + getRoomNick());
+    }
+    if ($("gvh-room-nick-input")) {
+        $("gvh-room-nick-input").value = getRoomNick();
+        $("gvh-room-nick-input").addEventListener("keydown", (e) => {
+            if (e.key === "Enter") { e.preventDefault(); saveRoomNick(false); $("gvh-room-input").focus(); }
+        });
+    }
+    $("gvh-room-nick-save").onclick = () => saveRoomNick(false);
     $("gvh-room-list").addEventListener("click", async (e) => {
         if (!isAdmin) return;
         const b = e.target.closest && e.target.closest("[data-rm-del]");
