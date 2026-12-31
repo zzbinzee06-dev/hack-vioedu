@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name        toolkit cheat engine
 // @namespace   local.gemini.vio.redesigned.ultra
-// @version     4.1
-// @description v4.1 Clean Studio UI + Community Chat Room (Firebase), persistent chat history, Smart Auto Key Router, Gemini Helium
+// @version     4.6
+// @description v4.6 High-contrast Liquid Glass Pro (iOS/HyperOS 4) & Lite, 6 UI Layouts, Auto-Update, Community Chat, Smart Auto Key Router
 // @match       https://vio.edu.vn/*
 // @match       https://www.vio.edu.vn/*
 // @match       https://violympic.vn/*
@@ -14,8 +14,8 @@
 // @grant       GM_deleteValue
 // @grant       GM_info
 // @grant       GM_openInTab
-// @updateURL   https://github.com/zzbinzee06-dev/hack-vioedu/raw/refs/heads/main/hack.user.js
-// @downloadURL https://github.com/zzbinzee06-dev/hack-vioedu/raw/refs/heads/main/hack.user.js
+// @updateURL   https://github.com/zzbinzee06-dev/hack-violypic/raw/refs/heads/main/hack.user.js
+// @downloadURL https://github.com/zzbinzee06-dev/hack-violypic/raw/refs/heads/main/hack.user.js
 // @connect     generativelanguage.googleapis.com
 // @connect     api.xkiro.com
 // @connect     firebasedatabase.app
@@ -1093,9 +1093,9 @@ const GVH_ENGINE = (function () {
     const MASTER_HASH = "112da6872bacd59423b535f3a1e55c7530330cfdcdb16745ed6a7a5b12c95cf4";
 
     // ===== PHIÊN BẢN & CẬP NHẬT TỪ XA =====
-    const FALLBACK_VERSION = "4.1";
+    const FALLBACK_VERSION = "4.6";
     const CURRENT_VERSION = (typeof GM_info !== "undefined" && GM_info.script && GM_info.script.version) || FALLBACK_VERSION;
-    const UPDATE_URL = "https://github.com/zzbinzee06-dev/hack-vioedu/raw/refs/heads/main/hack.user.js";
+    const UPDATE_URL = "https://github.com/zzbinzee06-dev/hack-violypic/raw/refs/heads/main/hack.user.js";
     const VER_RE = /^\d+(\.\d+){0,3}$/;
     function parseVer(v) { return String(v || "0").replace(/^v/i, "").split(".").map(n => parseInt(n, 10) || 0); }
     function cmpVer(a, b) {
@@ -1337,9 +1337,9 @@ const GVH_ENGINE = (function () {
     }
 
     // ===== CẤU HÌNH GIAO DIỆN =====
+    const VALID_LAYOUTS = ["studio", "sidebar", "dock", "command", "liquid-pro", "liquid-lite"];
     const DEFAULT_APPEARANCE = {
-        theme: "blue",
-        customColor: "#2563eb",
+        uiStyle: "studio",
         effect: "none",
         fontSize: "13.5",
         opacity: "0.85",
@@ -1349,8 +1349,7 @@ const GVH_ENGINE = (function () {
     };
     let savedAppearance = Object.assign({}, DEFAULT_APPEARANCE, safeJSON("gvh_appearance_settings") || {});
 
-    let CURRENT_THEME = savedAppearance.theme;
-    let CUSTOM_COLOR = savedAppearance.customColor;
+    let UI_STYLE = VALID_LAYOUTS.includes(savedAppearance.uiStyle) ? savedAppearance.uiStyle : "studio";
     let CURRENT_EFFECT = savedAppearance.effect;
     let FONT_SIZE = savedAppearance.fontSize;
     let BG_OPACITY = savedAppearance.opacity;
@@ -1373,28 +1372,8 @@ const GVH_ENGINE = (function () {
     NOTES = [...PINNED_NOTES, ...NOTES.filter(n => n && !n.pinned)];
     saveJSON("gvh_notes", NOTES);
 
-    const THEMES = {
-        blue: { primary: "#2563eb", light: "#60a5fa", grad1: "#3b82f6", grad2: "#1d4ed8", glow: "rgba(59, 130, 246, 0.35)", bgCard: "rgba(30, 41, 59, 0.6)" },
-        red: { primary: "#dc2626", light: "#f87171", grad1: "#ef4444", grad2: "#b91c1c", glow: "rgba(239, 68, 68, 0.35)", bgCard: "rgba(45, 30, 30, 0.6)" },
-        green: { primary: "#059669", light: "#34d399", grad1: "#10b981", grad2: "#047857", glow: "rgba(16, 185, 129, 0.35)", bgCard: "rgba(30, 45, 35, 0.6)" },
-        purple: { primary: "#7c3aed", light: "#a78bfa", grad1: "#8b5cf6", grad2: "#5b21b6", glow: "rgba(139, 92, 246, 0.35)", bgCard: "rgba(38, 30, 48, 0.6)" },
-        amber: { primary: "#d97706", light: "#fbbf24", grad1: "#f59e0b", grad2: "#b45309", glow: "rgba(245, 158, 11, 0.35)", bgCard: "rgba(45, 36, 24, 0.6)" },
-        cyan: { primary: "#0891b2", light: "#22d3ee", grad1: "#06b6d4", grad2: "#0e7490", glow: "rgba(6, 182, 212, 0.35)", bgCard: "rgba(22, 42, 48, 0.6)" }
-    };
-
-    function getThemeColors() {
-        if (CURRENT_THEME === "custom" && CUSTOM_COLOR) {
-            return {
-                primary: CUSTOM_COLOR,
-                light: CUSTOM_COLOR,
-                grad1: CUSTOM_COLOR,
-                grad2: CUSTOM_COLOR,
-                glow: CUSTOM_COLOR + "66",
-                bgCard: "rgba(30, 41, 59, 0.6)"
-            };
-        }
-        return THEMES[CURRENT_THEME] || THEMES.blue;
-    }
+    const BASE_THEME = { primary: "#2563eb", light: "#60a5fa", grad1: "#3b82f6", grad2: "#1d4ed8", glow: "rgba(59, 130, 246, 0.35)", bgCard: "rgba(30, 41, 59, 0.6)" };
+    function getThemeColors() { return BASE_THEME; }
 
     const gvhStyleEl = document.createElement("style");
     gvhStyleEl.id = "gvh-dynamic-style";
@@ -1877,25 +1856,14 @@ const GVH_ENGINE = (function () {
                 background: transparent; border: none; color: #94a3b8; cursor: pointer; font-size: 14px; padding: 4px;
             }
             .gvh-eye-btn:hover { color: #fff; }
-            #gvh-key, #gvh-model, #gvh-theme-select, #gvh-effect-select, #gvh-fontsize-select, #gvh-radius-select, .gvh-input-field {
+            #gvh-key, #gvh-model, #gvh-effect-select, #gvh-fontsize-select, #gvh-radius-select, .gvh-input-field {
                 width: 100%; box-sizing: border-box; padding: 9px 12px; border-radius: 10px;
                 border: 1px solid rgba(255, 255, 255, 0.11); background: rgba(2, 6, 23, 0.55); color: #f1f5f9;
                 outline: none; font-size: 12.5px;
             }
-            #gvh-key:focus, #gvh-model:focus, #gvh-theme-select:focus, #gvh-effect-select:focus, #gvh-fontsize-select:focus, #gvh-radius-select:focus, .gvh-input-field:focus {
+            #gvh-key:focus, #gvh-model:focus, #gvh-effect-select:focus, #gvh-fontsize-select:focus, #gvh-radius-select:focus, .gvh-input-field:focus {
                 border-color: ${t.light}; box-shadow: 0 0 0 2.5px ${t.glow};
             }
-
-            /* Bảng màu trực quan (Theme Swatches) */
-            .gvh-swatches { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-            .gvh-swatch {
-                width: 32px; height: 32px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.2);
-                cursor: pointer; padding: 0; position: relative; transition: transform .18s, box-shadow .18s, border-color .18s;
-            }
-            .gvh-swatch:hover { transform: scale(1.12); }
-            .gvh-swatch.active { border-color: #fff; box-shadow: 0 0 0 3px ${t.glow}; transform: scale(1.1); }
-            .gvh-color-picker-container { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
-            #gvh-custom-color { width: 38px; height: 32px; border: none; border-radius: 8px; cursor: pointer; background: transparent; }
 
             .gvh-slider-container { display: flex; align-items: center; gap: 10px; }
             #gvh-opacity-range, #gvh-scale-range { flex: 1; accent-color: ${t.light}; cursor: pointer; }
@@ -1954,7 +1922,44 @@ const GVH_ENGINE = (function () {
             .gvh-settings-status { font-size: 12px; font-weight: 600; text-align: center; margin-top: 6px; min-height: 16px; }
 
             /* Hiệu ứng gợn sóng & chi tiết chung */
-            .gvh-action-btn, #gvh-lock-btn, #gvh-add-note-btn, #gvh-actions button, .gvh-tab-btn, .gvh-icon, .gvh-note-actions button, .gvh-welcome-card, .gvh-swatch { position: relative; overflow: hidden; }
+            #gvh-workspace { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: hidden; }
+            .gvh-action-btn, #gvh-lock-btn, #gvh-add-note-btn, #gvh-actions button, .gvh-tab-btn, .gvh-icon, .gvh-note-actions button, .gvh-welcome-card, .gvh-style-card { position: relative; overflow: hidden; }
+            .gvh-style-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+            .gvh-style-card {
+                display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 8px;
+                border-radius: 12px; border: 1.5px solid rgba(255,255,255,0.1);
+                background: rgba(15, 23, 42, 0.55); color: #e2e8f0; cursor: pointer; text-align: left;
+                transition: border-color .16s, transform .16s, box-shadow .16s, background .16s;
+            }
+            .gvh-style-card:hover { border-color: ${t.light}; transform: translateY(-1px); }
+            .gvh-style-card.active { border-color: ${t.light}; box-shadow: 0 0 0 2px ${t.glow}; background: rgba(59,130,246,0.12); }
+            .gvh-wf {
+                height: 46px; border-radius: 8px; padding: 4px; background: rgba(2, 6, 23, 0.72);
+                border: 1px solid rgba(255,255,255,0.1); display: flex; gap: 3px; pointer-events: none; overflow: hidden;
+            }
+            .gvh-wf-col { flex-direction: column; }
+            .gvh-wf-row { flex-direction: row; }
+            .gvh-wf-nav { background: ${t.primary}; border-radius: 4px; opacity: 0.9; }
+            .gvh-wf-body { flex: 1; background: rgba(255,255,255,0.08); border-radius: 4px; }
+            .gvh-wf-inp { height: 9px; background: rgba(255,255,255,0.22); border-radius: 4px; }
+            .gvh-wf-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; height: 14px; }
+            .gvh-wf-grid i { display: block; background: ${t.primary}; border-radius: 3px; opacity: 0.85; }
+            .gvh-wf-lg {
+                background: linear-gradient(135deg, rgba(148,163,184,0.22), rgba(59,130,246,0.22), rgba(255,255,255,0.16));
+                border-color: rgba(255,255,255,0.38); box-shadow: inset 0 1px 0 rgba(255,255,255,0.45);
+            }
+            .gvh-wf-pill {
+                height: 9px; margin: 0 6px; border-radius: 999px;
+                background: rgba(255,255,255,0.28); border: 1px solid rgba(255,255,255,0.45);
+            }
+            .gvh-wf-lg-lite {
+                background: linear-gradient(135deg, rgba(30,41,59,0.75), rgba(51,65,85,0.6));
+                border-color: rgba(255,255,255,0.26);
+            }
+            .gvh-style-meta { display: flex; align-items: center; justify-content: space-between; gap: 4px; font-size: 12px; font-weight: 700; line-height: 1.2; }
+            .gvh-style-tag { font-size: 10px; font-weight: 500; opacity: 0.72; }
+            .gvh-style-check { font-size: 11px; color: ${t.light}; opacity: 0; transition: opacity .15s; }
+            .gvh-style-card.active .gvh-style-check { opacity: 1; }
             .gvh-ripple { position: absolute; border-radius: 50%; background: rgba(255, 255, 255, 0.35); pointer-events: none; animation: gvhRipple .55s ease-out forwards; }
 
             #gvh-panel * { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.18) transparent; }
@@ -1988,6 +1993,262 @@ const GVH_ENGINE = (function () {
             .gvh-rz-se::after { content: ""; position: absolute; right: 5px; bottom: 5px; width: 10px; height: 10px; opacity: .5; pointer-events: none;
                 background: repeating-linear-gradient(135deg, transparent 0 3px, rgba(255,255,255,.75) 3px 4.5px); clip-path: polygon(100% 0, 100% 100%, 0 100%); }
             .gvh-rz-se:hover::after { opacity: .95; }
+
+            ${UI_STYLE === "sidebar" ? `
+            /* ===== BỐ CỤC 2: SIDEBAR TRÁI (DESKTOP APP) ===== */
+            #gvh-panel:not(.gvh-custom-size) { width: 540px; }
+            #gvh-workspace { flex-direction: row !important; }
+            #gvh-nav-tabs {
+                width: 84px !important; flex-direction: column !important; gap: 6px !important;
+                padding: 10px 7px !important; border-bottom: none !important;
+                border-right: 1px solid rgba(255, 255, 255, 0.08) !important;
+                background: rgba(2, 6, 23, 0.58) !important; overflow-y: auto;
+            }
+            .gvh-tab-btn {
+                flex: 0 0 auto !important; padding: 10px 6px !important; font-size: 11px !important;
+                border-radius: 11px !important; display: flex !important; flex-direction: column !important;
+                align-items: center !important; justify-content: center !important; gap: 3px !important;
+                white-space: normal !important; line-height: 1.25 !important;
+            }
+            .gvh-tab-btn.active { box-shadow: inset 3px 0 0 #fff, 0 3px 12px ${t.glow} !important; }
+            .gvh-tab-content { min-width: 0; }
+            #gvh-actions {
+                display: grid !important; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)) !important;
+                gap: 6px !important;
+            }
+            #gvh-actions button { width: 100%; justify-content: center; }
+            ` : UI_STYLE === "dock" ? `
+            /* ===== BỐ CỤC 3: THANH DƯỚI (MOBILE BOTTOM DOCK) ===== */
+            #gvh-header { padding: 8px 12px !important; }
+            #gvh-sub { display: none !important; }
+            #gvh-workspace { flex-direction: column !important; }
+            #gvh-nav-tabs {
+                order: 99 !important; padding: 7px 8px 9px !important; gap: 4px !important;
+                border-bottom: none !important; border-top: 1px solid rgba(255, 255, 255, 0.1) !important;
+                background: rgba(2, 6, 23, 0.72) !important;
+            }
+            .gvh-tab-btn {
+                padding: 8px 2px !important; border-radius: 12px !important; font-size: 10.5px !important;
+                display: flex !important; flex-direction: column !important; align-items: center !important; gap: 2px !important;
+            }
+            #tab-chat #gvh-chat-search-wrap { order: 0 !important; }
+            #tab-chat #gvh-messages { order: 1 !important; }
+            #tab-chat #gvh-quickbar {
+                order: 2 !important; border-bottom: none !important;
+                border-top: 1px solid rgba(255, 255, 255, 0.07) !important;
+                background: rgba(2, 6, 23, 0.35) !important; padding: 6px 10px !important;
+            }
+            #tab-chat #gvh-input-area { order: 3 !important; padding-top: 6px !important; border-top: none !important; }
+            #gvh-actions { flex-wrap: nowrap !important; overflow-x: auto !important; padding-bottom: 2px; }
+            #gvh-actions button { flex-shrink: 0 !important; }
+            ` : UI_STYLE === "command" ? `
+            /* ===== BỐ CỤC 4: COMMAND TOP (MENU LƯỚI + Ô NHẬP TRÊN ĐẦU) ===== */
+            #gvh-nav-tabs {
+                display: grid !important; grid-template-columns: repeat(3, 1fr) !important;
+                gap: 6px !important; padding: 8px 10px !important;
+                background: rgba(2, 6, 23, 0.52) !important;
+            }
+            .gvh-tab-btn {
+                flex: none !important; padding: 8px 6px !important; border-radius: 10px !important;
+                background: rgba(255, 255, 255, 0.04) !important; border: 1px solid rgba(255, 255, 255, 0.08) !important;
+                font-size: 11.5px !important;
+            }
+            .gvh-tab-btn:hover { border-color: ${t.light} !important; }
+            .gvh-tab-btn.active { border-color: ${t.light} !important; }
+            #tab-chat #gvh-quickbar { order: 1 !important; }
+            #tab-chat #gvh-input-area {
+                order: 2 !important; border-top: none !important;
+                border-bottom: 1px solid rgba(255, 255, 255, 0.09) !important;
+                background: rgba(2, 6, 23, 0.35) !important; padding: 8px 12px 10px !important;
+                display: flex !important; flex-direction: column !important; gap: 7px !important;
+            }
+            #tab-chat .gvh-composer-box { order: 1 !important; }
+            #tab-chat #gvh-actions {
+                order: 2 !important; display: grid !important;
+                grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)) !important;
+                gap: 6px !important; margin-bottom: 0 !important;
+            }
+            #tab-chat #gvh-status { order: 3 !important; }
+            #tab-chat #gvh-chat-search-wrap { order: 3 !important; }
+            #tab-chat #gvh-messages { order: 4 !important; }
+            ` : UI_STYLE === "liquid-pro" ? `
+            /* ===== BỐ CỤC 5: LIQUID GLASS PRO (iOS / HYPEROS 4 · KÍNH LỎNG DỄ ĐỌC + SPRING ANIMATION) ===== */
+            @keyframes gvhLiquidSheen {
+                0% { transform: translateX(-120%) skewX(-18deg); opacity: 0; }
+                18% { opacity: 0.4; }
+                50% { transform: translateX(140%) skewX(-18deg); opacity: 0.1; }
+                100% { transform: translateX(140%) skewX(-18deg); opacity: 0; }
+            }
+            @keyframes gvhLiquidOpen {
+                0% { opacity: 0; transform: translateY(22px) scale(${PANEL_SCALE * 0.9}); filter: blur(8px); }
+                65% { opacity: 1; transform: translateY(-3px) scale(${PANEL_SCALE * 1.015}); filter: blur(0); }
+                100% { opacity: 1; transform: translateY(0) scale(${PANEL_SCALE}); filter: blur(0); }
+            }
+            @keyframes gvhLiquidPop {
+                0% { opacity: 0; transform: translateY(10px) scale(0.95); }
+                65% { opacity: 1; transform: translateY(-1px) scale(1.01); }
+                100% { opacity: 1; transform: translateY(0) scale(1); }
+            }
+            #gvh-panel {
+                background: linear-gradient(160deg, rgba(14, 22, 40, 0.68), rgba(8, 13, 26, 0.78) 55%, rgba(16, 26, 48, 0.72)) !important;
+                backdrop-filter: blur(34px) saturate(195%) brightness(0.94) !important;
+                -webkit-backdrop-filter: blur(34px) saturate(195%) brightness(0.94) !important;
+                border: 1px solid rgba(255, 255, 255, 0.30) !important;
+                border-radius: 30px !important;
+                color: #f8fafc !important;
+                box-shadow:
+                    0 28px 80px rgba(0, 0, 0, 0.62),
+                    inset 0 1.5px 0 rgba(255, 255, 255, 0.45),
+                    inset 1px 0 0 rgba(255, 255, 255, 0.18),
+                    inset 0 -1px 0 rgba(255, 255, 255, 0.12) !important;
+            }
+            #gvh-panel::before {
+                content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none;
+                background: linear-gradient(110deg, transparent 32%, rgba(255,255,255,0.09) 50%, transparent 68%);
+                animation: gvhLiquidSheen 8s ease-in-out infinite;
+            }
+            #gvh-panel.gvh-show { animation: gvhLiquidOpen .38s cubic-bezier(.22,1.28,.36,1) forwards !important; }
+            #gvh-header {
+                background: linear-gradient(180deg, rgba(15,23,42,0.58), rgba(15,23,42,0.34)) !important;
+                border-bottom: 1px solid rgba(255, 255, 255, 0.16) !important;
+                padding: 10px 14px !important;
+            }
+            #gvh-title, .gvh-label, .gvh-acc-head, .gvh-welcome-title { color: #ffffff !important; text-shadow: 0 1px 2px rgba(0,0,0,0.45); }
+            #gvh-sub, .gvh-subtext, .gvh-field-lbl, .gvh-welcome-sub, .gvh-style-tag { color: #cbd5e1 !important; opacity: 0.92 !important; }
+            .gvh-brand-dot {
+                border-radius: 12px !important;
+                background: linear-gradient(145deg, rgba(96,165,250,0.85), rgba(37,99,235,0.9)) !important;
+                border: 1px solid rgba(255,255,255,0.42) !important;
+                box-shadow: inset 0 1px 0 rgba(255,255,255,0.55), 0 6px 16px rgba(0,0,0,0.32) !important;
+            }
+            #gvh-workspace { flex-direction: column !important; }
+            #gvh-nav-tabs {
+                order: 99 !important; margin: 4px 12px 10px !important; padding: 5px !important; gap: 4px !important;
+                border-radius: 999px !important; border: 1px solid rgba(255, 255, 255, 0.26) !important;
+                background: rgba(8, 13, 26, 0.72) !important;
+                backdrop-filter: blur(22px) saturate(180%) !important; -webkit-backdrop-filter: blur(22px) saturate(180%) !important;
+                box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.32) !important;
+            }
+            .gvh-tab-btn {
+                border-radius: 999px !important; padding: 7px 4px !important; color: #cbd5e1 !important;
+                transition: transform .28s cubic-bezier(.22,1.4,.36,1), background .22s, box-shadow .22s, color .2s !important;
+            }
+            .gvh-tab-btn:hover { background: rgba(255, 255, 255, 0.14) !important; color: #ffffff !important; transform: translateY(-1px); }
+            .gvh-tab-btn.active {
+                background: linear-gradient(180deg, rgba(59,130,246,0.92), rgba(29,78,216,0.88)) !important;
+                color: #ffffff !important; border: 1px solid rgba(255,255,255,0.42) !important;
+                box-shadow: 0 4px 14px rgba(37,99,235,0.45), inset 0 1px 0 rgba(255,255,255,0.5) !important;
+                transform: scale(1.03);
+            }
+            .gvh-tab-content.active { animation: gvhLiquidPop .3s cubic-bezier(.22,1.25,.36,1) !important; }
+            .gvh-msg { animation: gvhLiquidPop .28s cubic-bezier(.22,1.28,.36,1) forwards !important; }
+            .gvh-setting-group, details.gvh-acc, .gvh-ai, .gvh-welcome-card, .gvh-note-item, .gvh-rm-bubble, .gvh-composer-box, .gvh-style-card {
+                background: rgba(9, 15, 30, 0.58) !important;
+                color: #f8fafc !important;
+                border: 1px solid rgba(255, 255, 255, 0.22) !important;
+                border-radius: 20px !important;
+                box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.26) !important;
+                backdrop-filter: blur(14px) !important; -webkit-backdrop-filter: blur(14px) !important;
+                transition: transform .26s cubic-bezier(.22,1.35,.36,1), background .2s, border-color .2s !important;
+            }
+            .gvh-style-card:hover, .gvh-welcome-card:hover { transform: translateY(-2px) scale(1.015) !important; background: rgba(15,23,42,0.72) !important; }
+            .gvh-style-card.active { background: rgba(37,99,235,0.34) !important; border-color: rgba(147,197,253,0.78) !important; }
+            .gvh-user, .gvh-rm-item.mine .gvh-rm-bubble {
+                background: linear-gradient(145deg, rgba(59,130,246,0.92), rgba(29,78,216,0.88)) !important;
+                color: #ffffff !important;
+                border: 1px solid rgba(255,255,255,0.36) !important; border-radius: 20px !important;
+                box-shadow: 0 8px 22px rgba(37,99,235,0.42), inset 0 1px 0 rgba(255,255,255,0.45) !important;
+            }
+            #gvh-quickbar, #gvh-room-bar {
+                background: rgba(8, 13, 26, 0.44) !important;
+                border-bottom: 1px solid rgba(255, 255, 255, 0.14) !important;
+            }
+            .gvh-chip, #gvh-actions button, .gvh-secondary, .gvh-icon, #gvh-api-dot {
+                background: rgba(15, 23, 42, 0.62) !important;
+                color: #f1f5f9 !important;
+                border: 1px solid rgba(255, 255, 255, 0.22) !important;
+                box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22) !important;
+                transition: transform .25s cubic-bezier(.22,1.4,.36,1), background .2s !important;
+            }
+            .gvh-chip:hover, #gvh-actions button:hover, .gvh-secondary:hover { background: rgba(30,41,59,0.82) !important; color: #fff !important; transform: translateY(-1px) scale(1.02); }
+            #gvh-panel input[type="text"], #gvh-panel input[type="password"], #gvh-panel input[type="search"], #gvh-panel select, #gvh-panel textarea {
+                background: rgba(6, 10, 22, 0.66) !important; color: #ffffff !important; border-color: rgba(255,255,255,0.22) !important;
+            }
+            #gvh-question { background: transparent !important; border-color: transparent !important; color: #ffffff !important; }
+            #gvh-panel input::placeholder, #gvh-panel textarea::placeholder { color: #94a3b8 !important; }
+            #gvh-panel button:active:not(:disabled) { transform: scale(0.94) !important; }
+            #gvh-input-area, .gvh-tab-footer, #gvh-note-input-box, #gvh-room-input-area {
+                background: transparent !important; border-top: none !important;
+            }
+            .gvh-action-btn, #gvh-ask, #gvh-room-send {
+                border-radius: 999px !important;
+                border: 1px solid rgba(255, 255, 255, 0.42) !important;
+                box-shadow: 0 8px 20px rgba(37,99,235,0.45), inset 0 1px 0 rgba(255,255,255,0.5) !important;
+            }
+            #gvh-button {
+                border-radius: 999px !important;
+                background: linear-gradient(145deg, rgba(30,41,59,0.82), rgba(15,23,42,0.88)) !important;
+                backdrop-filter: blur(20px) saturate(180%) !important; -webkit-backdrop-filter: blur(20px) saturate(180%) !important;
+                border: 1.5px solid rgba(255,255,255,0.42) !important; color: #fff !important;
+                box-shadow: 0 14px 32px rgba(0,0,0,0.48), inset 0 1.5px 0 rgba(255,255,255,0.5) !important;
+            }
+            #gvh-lock-box {
+                background: rgba(10, 16, 30, 0.78) !important;
+                backdrop-filter: blur(34px) saturate(190%) !important; -webkit-backdrop-filter: blur(34px) saturate(190%) !important;
+                border: 1px solid rgba(255,255,255,0.30) !important; border-radius: 30px !important;
+                box-shadow: 0 28px 70px rgba(0,0,0,0.62), inset 0 1.5px 0 rgba(255,255,255,0.42) !important;
+            }
+            ` : UI_STYLE === "liquid-lite" ? `
+            /* ===== BỐ CỤC 6: LIQUID GLASS LITE (KÍNH MỜ NHẸ · TỐI ƯU MÁY YẾU) ===== */
+            #gvh-panel {
+                background: rgba(11, 18, 34, 0.76) !important;
+                backdrop-filter: blur(10px) !important; -webkit-backdrop-filter: blur(10px) !important;
+                border: 1px solid rgba(255, 255, 255, 0.26) !important;
+                border-radius: 26px !important;
+                color: #f8fafc !important;
+                box-shadow: 0 14px 36px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.28) !important;
+            }
+            #gvh-panel.gvh-show { animation: none !important; opacity: 1 !important; transform: ${parseFloat(PANEL_SCALE) === 1 ? "none" : "scale(" + PANEL_SCALE + ")"} !important; }
+            #gvh-panel *, #gvh-button, #gvh-button::after { animation: none !important; transition-duration: .12s !important; }
+            #gvh-header {
+                background: rgba(15, 23, 42, 0.52) !important;
+                border-bottom: 1px solid rgba(255, 255, 255, 0.14) !important;
+            }
+            #gvh-workspace { flex-direction: column !important; }
+            #gvh-nav-tabs {
+                order: 99 !important; margin: 4px 10px 9px !important; padding: 4px !important; gap: 4px !important;
+                border-radius: 999px !important; border: 1px solid rgba(255, 255, 255, 0.22) !important;
+                background: rgba(8, 13, 26, 0.72) !important;
+            }
+            .gvh-tab-btn { border-radius: 999px !important; padding: 7px 4px !important; color: #cbd5e1 !important; }
+            .gvh-tab-btn.active {
+                background: rgba(37, 99, 235, 0.85) !important; color: #fff !important;
+                border: 1px solid rgba(255, 255, 255, 0.36) !important; box-shadow: none !important;
+            }
+            .gvh-setting-group, details.gvh-acc, .gvh-ai, .gvh-welcome-card, .gvh-note-item, .gvh-rm-bubble, .gvh-composer-box, .gvh-style-card {
+                background: rgba(9, 15, 30, 0.64) !important;
+                color: #f8fafc !important;
+                border: 1px solid rgba(255, 255, 255, 0.18) !important;
+                border-radius: 18px !important;
+                box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
+                backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+            }
+            .gvh-style-card.active { background: rgba(37,99,235,0.32) !important; border-color: rgba(147,197,253,0.72) !important; }
+            .gvh-chip, #gvh-actions button, .gvh-secondary, .gvh-icon, #gvh-api-dot {
+                background: rgba(15, 23, 42, 0.62) !important;
+                color: #f1f5f9 !important;
+                border: 1px solid rgba(255, 255, 255, 0.18) !important;
+            }
+            #gvh-input-area, .gvh-tab-footer, #gvh-note-input-box, #gvh-room-input-area {
+                background: transparent !important; border-top: none !important;
+            }
+            .gvh-action-btn, #gvh-ask, #gvh-room-send { border-radius: 999px !important; box-shadow: none !important; }
+            #gvh-button {
+                border-radius: 999px !important; background: rgba(15, 23, 42, 0.85) !important;
+                border: 1.5px solid rgba(255,255,255,0.35) !important; color: #fff !important;
+                box-shadow: 0 8px 18px rgba(0,0,0,0.45) !important;
+            }
+            ` : ""}
 
             @media (prefers-reduced-motion: reduce) { ${REDUCED} }
             ${ANIM === "off" ? REDUCED : ""}
@@ -2073,6 +2334,7 @@ const GVH_ENGINE = (function () {
             <button id="gvh-update-banner-btn" style="background:#f59e0b; border:none; color:#fff; padding:4px 10px; border-radius:8px; cursor:pointer; font-weight:700; font-size:11px;">Cập nhật</button>
         </div>
 
+        <div id="gvh-workspace">
         <div id="gvh-nav-tabs">
             <button class="gvh-tab-btn active" data-tab="tab-chat">🤖 Giải</button>
             <button class="gvh-tab-btn" data-tab="tab-room">💬 Chat<span id="gvh-room-badge" class="gvh-unread-dot"></span></button>
@@ -2267,29 +2529,71 @@ const GVH_ENGINE = (function () {
         <div id="tab-appearance" class="gvh-tab-content">
             <div class="gvh-tab-pane">
                 <div class="gvh-setting-group">
-                    <span class="gvh-label">🎨 Màu chủ đạo</span>
-                    <div class="gvh-swatches">
-                        <button type="button" class="gvh-swatch" data-theme="blue" title="Xanh dương" style="background:linear-gradient(135deg,#3b82f6,#1d4ed8);"></button>
-                        <button type="button" class="gvh-swatch" data-theme="red" title="Đỏ rực rỡ" style="background:linear-gradient(135deg,#ef4444,#b91c1c);"></button>
-                        <button type="button" class="gvh-swatch" data-theme="green" title="Xanh lá" style="background:linear-gradient(135deg,#10b981,#047857);"></button>
-                        <button type="button" class="gvh-swatch" data-theme="purple" title="Tím VIP" style="background:linear-gradient(135deg,#8b5cf6,#5b21b6);"></button>
-                        <button type="button" class="gvh-swatch" data-theme="amber" title="Vàng hổ phách" style="background:linear-gradient(135deg,#f59e0b,#b45309);"></button>
-                        <button type="button" class="gvh-swatch" data-theme="cyan" title="Xanh ngọc Cyber" style="background:linear-gradient(135deg,#06b6d4,#0e7490);"></button>
-                        <button type="button" class="gvh-swatch" data-theme="custom" title="Màu tuỳ chỉnh" style="background:conic-gradient(#ef4444,#f59e0b,#10b981,#3b82f6,#8b5cf6,#ef4444);"></button>
+                    <span class="gvh-label">🗂️ Kiểu bố cục giao diện</span>
+                    <div class="gvh-style-grid">
+                        <button type="button" class="gvh-style-card" data-uistyle="studio">
+                            <span class="gvh-wf gvh-wf-col">
+                                <span class="gvh-wf-nav" style="height:8px;"></span>
+                                <span class="gvh-wf-body"></span>
+                                <span class="gvh-wf-inp"></span>
+                            </span>
+                            <span class="gvh-style-meta"><span>📐 Thanh trên</span><span class="gvh-style-check">✓</span></span>
+                            <span class="gvh-style-tag">Hiện tại · Tab ngang trên</span>
+                        </button>
+                        <button type="button" class="gvh-style-card" data-uistyle="sidebar">
+                            <span class="gvh-wf gvh-wf-row">
+                                <span class="gvh-wf-nav" style="width:16px;"></span>
+                                <span class="gvh-wf gvh-wf-col" style="flex:1; height:auto; padding:0; border:none; background:transparent;">
+                                    <span class="gvh-wf-body"></span>
+                                    <span class="gvh-wf-inp"></span>
+                                </span>
+                            </span>
+                            <span class="gvh-style-meta"><span>📑 Sidebar Trái</span><span class="gvh-style-check">✓</span></span>
+                            <span class="gvh-style-tag">Menu dọc trái · Kiểu Desktop</span>
+                        </button>
+                        <button type="button" class="gvh-style-card" data-uistyle="dock">
+                            <span class="gvh-wf gvh-wf-col">
+                                <span class="gvh-wf-body"></span>
+                                <span class="gvh-wf-inp"></span>
+                                <span class="gvh-wf-nav" style="height:9px;"></span>
+                            </span>
+                            <span class="gvh-style-meta"><span>📱 Thanh dưới</span><span class="gvh-style-check">✓</span></span>
+                            <span class="gvh-style-tag">Dock dưới · Kiểu Mobile</span>
+                        </button>
+                        <button type="button" class="gvh-style-card" data-uistyle="command">
+                            <span class="gvh-wf gvh-wf-col">
+                                <span class="gvh-wf-grid"><i></i><i></i><i></i><i></i><i></i><i></i></span>
+                                <span class="gvh-wf-inp"></span>
+                                <span class="gvh-wf-body"></span>
+                            </span>
+                            <span class="gvh-style-meta"><span>🧭 Command Top</span><span class="gvh-style-check">✓</span></span>
+                            <span class="gvh-style-tag">Menu lưới · Ô nhập ở trên</span>
+                        </button>
+                        <button type="button" class="gvh-style-card" data-uistyle="liquid-pro">
+                            <span class="gvh-wf gvh-wf-col gvh-wf-lg">
+                                <span class="gvh-wf-body" style="background:rgba(255,255,255,0.18);"></span>
+                                <span class="gvh-wf-pill"></span>
+                            </span>
+                            <span class="gvh-style-meta"><span>💧 Liquid Glass Pro</span><span class="gvh-style-check">✓</span></span>
+                            <span class="gvh-style-tag">Trong suốt · iOS / HyperOS 4</span>
+                        </button>
+                        <button type="button" class="gvh-style-card" data-uistyle="liquid-lite">
+                            <span class="gvh-wf gvh-wf-col gvh-wf-lg-lite">
+                                <span class="gvh-wf-body" style="background:rgba(255,255,255,0.12);"></span>
+                                <span class="gvh-wf-pill" style="opacity:0.75;"></span>
+                            </span>
+                            <span class="gvh-style-meta"><span>🧊 Liquid Glass Lite</span><span class="gvh-style-check">✓</span></span>
+                            <span class="gvh-style-tag">Kính mờ nhẹ · Cho máy yếu</span>
+                        </button>
                     </div>
-                    <select id="gvh-theme-select" style="display:none;">
-                        <option value="blue">Xanh Dương</option>
-                        <option value="red">Đỏ</option>
-                        <option value="green">Xanh Lá</option>
-                        <option value="purple">Tím</option>
-                        <option value="amber">Vàng</option>
-                        <option value="cyan">Xanh Ngọc</option>
-                        <option value="custom">Tùy chỉnh</option>
+                    <select id="gvh-uistyle-select" style="display:none;">
+                        <option value="studio">Thanh trên (Hiện tại)</option>
+                        <option value="sidebar">Sidebar Trái (Desktop)</option>
+                        <option value="dock">Thanh dưới (Mobile Dock)</option>
+                        <option value="command">Command Top (Menu lưới + Nhập trên)</option>
+                        <option value="liquid-pro">Liquid Glass Pro (iOS / HyperOS 4)</option>
+                        <option value="liquid-lite">Liquid Glass Lite (Máy yếu)</option>
                     </select>
-                    <div class="gvh-color-picker-container" id="gvh-custom-color-box" style="display: none;">
-                        <span style="font-size: 12px; color: #cbd5e1;">Chọn mã màu:</span>
-                        <input type="color" id="gvh-custom-color" value="${CUSTOM_COLOR}">
-                    </div>
                 </div>
 
                 <div class="gvh-setting-group">
@@ -2403,13 +2707,17 @@ const GVH_ENGINE = (function () {
                 </div>
 
                 <div class="gvh-setting-group" id="gvh-version-box">
-                    <span class="gvh-label">🔄 Phiên bản & Cập nhật</span>
+                    <span class="gvh-label">🔄 Phiên bản & Tự động cập nhật</span>
                     <div style="font-size:12px; line-height:1.65; color:#cbd5e1;">
                         Đang dùng: <b id="gvh-ver-current" style="color:#38bdf8;"></b> • Mới nhất: <b id="gvh-ver-latest" style="color:#34d399;">chưa kiểm tra</b>
                     </div>
+                    <label class="gvh-switch-row" style="margin-top:6px;">
+                        <span>Tự động kiểm tra GitHub & nhắc cập nhật</span>
+                        <span class="gvh-switch"><input type="checkbox" id="gvh-auto-update-toggle"><span class="gvh-switch-track"></span></span>
+                    </label>
                     <div id="gvh-ver-notes" class="gvh-subtext" style="white-space:pre-wrap;"></div>
                     <div class="gvh-row-2" style="margin-top:8px;">
-                        <button id="gvh-ver-check-btn" class="gvh-secondary" style="padding:9px; font-size:12px;">🔍 Kiểm tra</button>
+                        <button id="gvh-ver-check-btn" class="gvh-secondary" style="padding:9px; font-size:12px;">🔍 Kiểm tra ngay</button>
                         <button id="gvh-ver-update-btn" class="gvh-action-btn" style="display:none; background:linear-gradient(135deg,#10b981,#047857);">⬇ Cập nhật</button>
                     </div>
                     <div id="gvh-update-status" class="gvh-settings-status"></div>
@@ -2424,6 +2732,7 @@ const GVH_ENGINE = (function () {
                     </div>
                 </div>
             </div>
+        </div>
         </div>
         <div id="gvh-toast"></div>
     `;
@@ -2510,7 +2819,7 @@ const GVH_ENGINE = (function () {
         renderKeyHealth();
     }
 
-    $("gvh-theme-select").value = CURRENT_THEME;
+    $("gvh-uistyle-select").value = UI_STYLE;
     xkRebuildOptions();
     $("gvh-model").value = MODEL;
     $("gvh-smart-route-toggle").checked = SMART_ROUTE;
@@ -2534,21 +2843,29 @@ const GVH_ENGINE = (function () {
         };
     });
 
-    function syncSwatches() {
-        panel.querySelectorAll(".gvh-swatch").forEach(sw => {
-            sw.classList.toggle("active", sw.getAttribute("data-theme") === CURRENT_THEME);
+    function syncStyleCards() {
+        panel.querySelectorAll(".gvh-style-card").forEach(c => {
+            c.classList.toggle("active", c.getAttribute("data-uistyle") === UI_STYLE);
         });
-        $("gvh-custom-color-box").style.display = CURRENT_THEME === "custom" ? "flex" : "none";
     }
-    panel.querySelectorAll(".gvh-swatch").forEach(sw => {
-        sw.onclick = () => {
-            const theme = sw.getAttribute("data-theme");
-            $("gvh-theme-select").value = theme;
+    panel.querySelectorAll(".gvh-style-card").forEach(c => {
+        c.onclick = () => {
+            const st = c.getAttribute("data-uistyle") || "studio";
+            $("gvh-uistyle-select").value = st;
             applyAppearanceLive();
-            syncSwatches();
+            syncStyleCards();
+            const labels = {
+                studio: "📐 Thanh trên (Mặc định)",
+                sidebar: "📑 Sidebar Trái",
+                dock: "📱 Thanh dưới (Dock)",
+                command: "🧭 Command Top",
+                "liquid-pro": "💧 Liquid Glass Pro (iOS / HyperOS 4)",
+                "liquid-lite": "🧊 Liquid Glass Lite (Máy yếu)"
+            };
+            showToast("Đã đổi bố cục: " + (labels[st] || st));
         };
     });
-    syncSwatches();
+    syncStyleCards();
 
     $("gvh-api-dot").onclick = () => { renderKeyHealth(); switchTab("tab-apikey"); };
     $("gvh-messages").addEventListener("click", (e) => {
@@ -2559,11 +2876,6 @@ const GVH_ENGINE = (function () {
         else if (act === "capture") $("gvh-capture").click();
         else if (act === "apikey") { renderKeyHealth(); switchTab("tab-apikey"); }
     });
-
-    $("gvh-theme-select").onchange = (e) => {
-        $("gvh-custom-color-box").style.display = e.target.value === "custom" ? "flex" : "none";
-        syncSwatches();
-    };
     $("gvh-opacity-range").oninput = (e) => { $("gvh-opacity-val").textContent = `${Math.round(e.target.value * 100)}%`; };
     $("gvh-scale-range").oninput = (e) => { $("gvh-scale-val").textContent = `${Math.round(e.target.value * 100)}%`; };
 
@@ -4786,8 +5098,8 @@ const GVH_ENGINE = (function () {
 
     // ===== GIAO DIỆN LIVE + ĐẶT LẠI MẶC ĐỊNH =====
     function applyAppearanceLive() {
-        CURRENT_THEME = $("gvh-theme-select").value;
-        CUSTOM_COLOR = $("gvh-custom-color").value;
+        const rawStyle = ($("gvh-uistyle-select") && $("gvh-uistyle-select").value) || "studio";
+        UI_STYLE = VALID_LAYOUTS.includes(rawStyle) ? rawStyle : "studio";
         const eff = $("gvh-effect-select").value;
         if (eff !== CURRENT_EFFECT) {
             if (CURRENT_EFFECT && CURRENT_EFFECT !== "none") panel.classList.remove(CURRENT_EFFECT);
@@ -4801,7 +5113,7 @@ const GVH_ENGINE = (function () {
         ANIM = $("gvh-anim-select").value;
         updateThemeStyles();
     }
-    ["gvh-theme-select", "gvh-custom-color", "gvh-effect-select", "gvh-fontsize-select", "gvh-opacity-range", "gvh-radius-select", "gvh-scale-range", "gvh-anim-select"].forEach(id => {
+    ["gvh-uistyle-select", "gvh-effect-select", "gvh-fontsize-select", "gvh-opacity-range", "gvh-radius-select", "gvh-scale-range", "gvh-anim-select"].forEach(id => {
         const el = $(id);
         if (!el) return;
         el.addEventListener("input", applyAppearanceLive);
@@ -4811,17 +5123,15 @@ const GVH_ENGINE = (function () {
     $("gvh-save-appearance").onclick = () => {
         applyAppearanceLive();
         saveJSON("gvh_appearance_settings", {
-            theme: CURRENT_THEME, customColor: CUSTOM_COLOR, effect: CURRENT_EFFECT,
+            uiStyle: UI_STYLE, effect: CURRENT_EFFECT,
             fontSize: FONT_SIZE, opacity: BG_OPACITY, radius: BORDER_RADIUS, scale: PANEL_SCALE, anim: ANIM
         });
-        showToast("✓ Đã lưu giao diện!");
+        showToast("✓ Đã lưu bố cục giao diện!");
     };
 
     $("gvh-reset-appearance").onclick = () => {
         const d = DEFAULT_APPEARANCE;
-        $("gvh-theme-select").value = d.theme;
-        $("gvh-custom-color").value = d.customColor;
-        $("gvh-custom-color-box").style.display = "none";
+        $("gvh-uistyle-select").value = d.uiStyle;
         $("gvh-effect-select").value = d.effect;
         $("gvh-fontsize-select").value = d.fontSize;
         $("gvh-opacity-range").value = d.opacity;
@@ -4831,7 +5141,7 @@ const GVH_ENGINE = (function () {
         $("gvh-radius-select").value = d.radius;
         $("gvh-anim-select").value = d.anim;
         applyAppearanceLive();
-        syncSwatches();
+        syncStyleCards();
         saveJSON("gvh_appearance_settings", d);
         showToast("♻️ Đã đặt lại giao diện mặc định!");
     };
@@ -4869,8 +5179,7 @@ const GVH_ENGINE = (function () {
             if (data.appearance) {
                 saveJSON("gvh_appearance_settings", Object.assign({}, DEFAULT_APPEARANCE, data.appearance));
                 const a = Object.assign({}, DEFAULT_APPEARANCE, data.appearance);
-                $("gvh-theme-select").value = a.theme;
-                $("gvh-custom-color").value = a.customColor;
+                $("gvh-uistyle-select").value = VALID_LAYOUTS.includes(a.uiStyle) ? a.uiStyle : "studio";
                 $("gvh-effect-select").value = a.effect;
                 $("gvh-fontsize-select").value = a.fontSize;
                 $("gvh-opacity-range").value = a.opacity; $("gvh-opacity-val").textContent = Math.round(a.opacity * 100) + "%";
@@ -4878,7 +5187,7 @@ const GVH_ENGINE = (function () {
                 $("gvh-radius-select").value = a.radius;
                 $("gvh-anim-select").value = a.anim;
                 applyAppearanceLive();
-                syncSwatches();
+                syncStyleCards();
             }
             if (data.shortcut && data.shortcut.code) {
                 TOGGLE_SHORTCUT = data.shortcut; tempShortcut = data.shortcut;
@@ -4929,7 +5238,8 @@ const GVH_ENGINE = (function () {
     // ============================================================
     // 🔄 CẬP NHẬT TỪ XA & KIỂM TRA PHIÊN BẢN ĐANG DÙNG
     // ============================================================
-    const UPDATE_CHECK_INTERVAL = 30 * 60 * 1000;
+    const UPDATE_CHECK_INTERVAL = 10 * 60 * 1000;
+    let AUTO_UPDATE_PROMPT = store.get("gvh_auto_update", "1") !== "0";
     let updateInfo = safeJSON("gvh_update_cache");
 
     function keyVersions(rec) {
@@ -4969,10 +5279,61 @@ const GVH_ENGINE = (function () {
 
     function openUpdatePage() {
         if (!UPDATE_URL) { alert("Chưa cấu hình link cập nhật. Hãy liên hệ admin để lấy bản mới."); return; }
+        const freshUrl = UPDATE_URL + (UPDATE_URL.includes("?") ? "&" : "?") + "t=" + Date.now();
         try {
-            if (typeof GM_openInTab === "function") GM_openInTab(UPDATE_URL, { active: true });
-            else window.open(UPDATE_URL, "_blank");
-        } catch (e) { window.open(UPDATE_URL, "_blank"); }
+            if (typeof GM_openInTab === "function") GM_openInTab(freshUrl, { active: true });
+            else window.open(freshUrl, "_blank");
+        } catch (e) { window.open(freshUrl, "_blank"); }
+    }
+
+    function showAutoUpdateModal(s) {
+        if (!UNLOCKED || !AUTO_UPDATE_PROMPT || !s.hasNew || s.forced) return;
+        if (store.get("gvh_prompted_ver", "") === s.latest) return;
+        if ($("gvh-auto-update-modal") || $("gvh-force-update")) return;
+        store.set("gvh_prompted_ver", s.latest);
+
+        const ov = document.createElement("div");
+        ov.id = "gvh-auto-update-modal";
+        ov.style.cssText = "position:fixed; right:22px; top:22px; z-index:2147483647; width:330px; max-width:calc(100vw - 32px); background:rgba(15,23,42,0.96); color:#f1f5f9; border:1px solid rgba(52,211,153,0.45); border-radius:16px; padding:16px; box-shadow:0 20px 50px rgba(0,0,0,0.75); font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; backdrop-filter:blur(14px);";
+        const h = document.createElement("div");
+        h.style.cssText = "font-size:14.5px; font-weight:800; color:#34d399; margin-bottom:6px;";
+        h.textContent = `🚀 Có bản cập nhật mới v${s.latest}`;
+        const p = document.createElement("div");
+        p.style.cssText = "font-size:12px; line-height:1.55; color:#cbd5e1; margin-bottom:12px; white-space:pre-wrap;";
+        p.textContent = `Bạn đang dùng v${CURRENT_VERSION}. Bấm "Cập nhật ngay" để Tampermonkey tự cài bản mới.` + (s.notes ? `\n\n📝 ${s.notes}` : "");
+        const row = document.createElement("div");
+        row.style.cssText = "display:flex; gap:8px;";
+        const b1 = document.createElement("button");
+        b1.textContent = "⬇ Cập nhật ngay";
+        b1.style.cssText = "flex:1; background:linear-gradient(135deg,#10b981,#047857); color:#fff; border:none; padding:9px 12px; border-radius:10px; font-weight:700; font-size:12px; cursor:pointer;";
+        b1.onclick = () => { ov.remove(); openUpdatePage(); };
+        const b2 = document.createElement("button");
+        b2.textContent = "Để sau";
+        b2.style.cssText = "background:rgba(255,255,255,0.08); color:#cbd5e1; border:1px solid rgba(255,255,255,0.12); padding:9px 12px; border-radius:10px; font-size:12px; cursor:pointer;";
+        b2.onclick = () => ov.remove();
+        row.append(b1, b2);
+        ov.append(h, p, row);
+        document.body.appendChild(ov);
+    }
+
+    function fetchGithubVersion() {
+        return new Promise((resolve, reject) => {
+            if (!UPDATE_URL) { resolve(null); return; }
+            gmx({
+                method: "GET",
+                url: UPDATE_URL + "?t=" + Date.now(),
+                timeout: 10000,
+                onload(res) {
+                    if (res.status < 200 || res.status >= 300) { reject(new Error("HTTP " + res.status)); return; }
+                    const head = String(res.responseText || "").slice(0, 1500);
+                    const vm = /\/\/\s*@version\s+([0-9.]+)/i.exec(head);
+                    const dm = /\/\/\s*@description\s+([^\r\n]+)/i.exec(head);
+                    resolve(vm && VER_RE.test(vm[1]) ? { latest: vm[1], notes: dm ? dm[1].trim().slice(0, 300) : "" } : null);
+                },
+                onerror: () => reject(new Error("network")),
+                ontimeout: () => reject(new Error("timeout"))
+            }, { retries: 1, baseDelay: 500 });
+        });
     }
 
     function showForcedOverlay(on, s) {
@@ -5015,16 +5376,30 @@ const GVH_ENGINE = (function () {
         if ($("gvh-ver-update-btn")) $("gvh-ver-update-btn").style.display = s.hasNew ? "block" : "none";
         if ($("gvh-ver-notes")) $("gvh-ver-notes").textContent = s.hasNew && s.notes ? "📝 " + s.notes : "";
         showForcedOverlay(s.forced, s);
+        showAutoUpdateModal(s);
     }
 
     async function checkForUpdate(manual) {
         const st = $("gvh-update-status");
-        if (manual && st) { st.style.color = "#38bdf8"; st.textContent = "🔄 Đang kiểm tra phiên bản mới..."; }
+        if (manual && st) { st.style.color = "#38bdf8"; st.textContent = "🔄 Đang kiểm tra GitHub & Firebase..."; }
         try {
-            const cfg = (await fbRequest("GET", "app_config")) || {};
-            const latest = VER_RE.test(String(cfg.latest || "")) ? String(cfg.latest) : null;
+            const [fbRes, ghRes] = await Promise.allSettled([
+                fbRequest("GET", "app_config"),
+                fetchGithubVersion()
+            ]);
+            const cfg = (fbRes.status === "fulfilled" && fbRes.value) ? fbRes.value : {};
+            const gh = (ghRes.status === "fulfilled" && ghRes.value) ? ghRes.value : null;
+            if (fbRes.status !== "fulfilled" && ghRes.status !== "fulfilled") throw new Error("network");
+
+            const fbLatest = VER_RE.test(String(cfg.latest || "")) ? String(cfg.latest) : null;
+            const ghLatest = gh && gh.latest ? gh.latest : null;
+            let latest = fbLatest;
+            let notes = typeof cfg.notes === "string" ? cfg.notes.slice(0, 500) : "";
+            if (ghLatest && (!latest || cmpVer(ghLatest, latest) > 0)) {
+                latest = ghLatest;
+                if (!notes && gh.notes) notes = gh.notes;
+            }
             const min = VER_RE.test(String(cfg.min_version || "")) ? String(cfg.min_version) : null;
-            const notes = typeof cfg.notes === "string" ? cfg.notes.slice(0, 500) : "";
             updateInfo = { latest, min, notes };
             store.set("gvh_update_cache", JSON.stringify(updateInfo));
             store.set("gvh_update_checked", String(Date.now()));
@@ -5038,6 +5413,15 @@ const GVH_ENGINE = (function () {
         } catch (e) {
             if (manual && st) { st.style.color = "#f87171"; st.textContent = "❌ Không kiểm tra được (lỗi mạng), thử lại sau."; }
         }
+    }
+
+    if ($("gvh-auto-update-toggle")) {
+        $("gvh-auto-update-toggle").checked = AUTO_UPDATE_PROMPT;
+        $("gvh-auto-update-toggle").onchange = (e) => {
+            AUTO_UPDATE_PROMPT = e.target.checked;
+            store.set("gvh_auto_update", AUTO_UPDATE_PROMPT ? "1" : "0");
+            showToast(AUTO_UPDATE_PROMPT ? "🔄 Đã bật tự động nhắc cập nhật" : "🔕 Đã tắt popup nhắc cập nhật");
+        };
     }
 
     function maybeAutoCheck() {
@@ -5894,7 +6278,7 @@ const GVH_ENGINE = (function () {
     // Gợn sóng khi bấm nút
     panel.addEventListener("pointerdown", (ev) => {
         if (ANIM === "off") return;
-        const b = ev.target.closest && ev.target.closest(".gvh-action-btn, #gvh-actions button, .gvh-tab-btn, .gvh-icon, .gvh-note-actions button, .gvh-welcome-card, .gvh-swatch");
+        const b = ev.target.closest && ev.target.closest(".gvh-action-btn, #gvh-actions button, .gvh-tab-btn, .gvh-icon, .gvh-note-actions button, .gvh-welcome-card, .gvh-style-card");
         if (!b || b.disabled) return;
         const r = b.getBoundingClientRect();
         const k = parseFloat(PANEL_SCALE) || 1;
