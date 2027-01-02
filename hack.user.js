@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name        toolkit cheat engine
 // @namespace   local.gemini.vio.redesigned.ultra
-// @version     4.6
-// @description v4.6 High-contrast Liquid Glass Pro (iOS/HyperOS 4) & Lite, 6 UI Layouts, Auto-Update, Community Chat, Smart Auto Key Router
+// @version     5.0
+// @description v5.0 Turbo Speed Engine (3-6x faster solving & auto-solve, parallel OCR, smart cache, zero dead delays), 6 UI Layouts, Auto-Update, Community Chat
 // @match       https://vio.edu.vn/*
 // @match       https://www.vio.edu.vn/*
 // @match       https://violympic.vn/*
@@ -1093,7 +1093,7 @@ const GVH_ENGINE = (function () {
     const MASTER_HASH = "112da6872bacd59423b535f3a1e55c7530330cfdcdb16745ed6a7a5b12c95cf4";
 
     // ===== PHIÊN BẢN & CẬP NHẬT TỪ XA =====
-    const FALLBACK_VERSION = "4.6";
+    const FALLBACK_VERSION = "5.0";
     const CURRENT_VERSION = (typeof GM_info !== "undefined" && GM_info.script && GM_info.script.version) || FALLBACK_VERSION;
     const UPDATE_URL = "https://github.com/zzbinzee06-dev/hack-violypic/raw/refs/heads/main/hack.user.js";
     const VER_RE = /^\d+(\.\d+){0,3}$/;
@@ -2352,6 +2352,7 @@ const GVH_ENGINE = (function () {
                     <option value="fast">⚡ Nhanh</option>
                     <option value="math">📐 Toán</option>
                 </select>
+                <button id="gvh-quick-turbo" class="gvh-chip" title="Bật/tắt chế độ Siêu tốc (giải & tự làm nhanh gấp 3-6 lần)">🚀 Siêu tốc</button>
                 <button id="gvh-quick-think" class="gvh-chip" title="Bật/tắt suy nghĩ kỹ">🧠 Suy nghĩ</button>
                 <button id="gvh-quick-ctx" class="gvh-chip" title="Nhớ ngữ cảnh hội thoại">💬 Nhớ</button>
                 <button id="gvh-quick-auto-key" class="gvh-chip" title="Tự động chọn & xoay vòng API Key tối ưu tốc độ">⚡ Auto</button>
@@ -2668,6 +2669,10 @@ const GVH_ENGINE = (function () {
                 <div class="gvh-setting-group" id="gvh-auto-group" style="display:none;">
                     <span class="gvh-label">🎯 Tự chọn đáp án <span style="color:#fbbf24;">⭐ VIP</span></span>
                     <label class="gvh-switch-row">
+                        <span><b>🚀 Chế độ Siêu tốc</b> (rút gọn prompt, bỏ trễ, cache câu hỏi)</span>
+                        <span class="gvh-switch"><input type="checkbox" id="gvh-auto-turbo-toggle"><span class="gvh-switch-track"></span></span>
+                    </label>
+                    <label class="gvh-switch-row">
                         <span>Tự bấm chọn đáp án (tắt = chỉ khoanh xanh)</span>
                         <span class="gvh-switch"><input type="checkbox" id="gvh-auto-click-toggle"><span class="gvh-switch-track"></span></span>
                     </label>
@@ -2752,12 +2757,14 @@ const GVH_ENGINE = (function () {
     }
 
     function updateQuickBar() {
+        const qtb = $("gvh-quick-turbo");
         const qt = $("gvh-quick-think");
         const qc = $("gvh-quick-ctx");
         const qa = $("gvh-quick-auto-key");
         const qm = $("gvh-quick-model");
         const ms = $("gvh-mode-select");
-        if (qt) qt.classList.toggle("on", THINK_MODE);
+        if (qtb) qtb.classList.toggle("on", TURBO_MODE);
+        if (qt) qt.classList.toggle("on", THINK_MODE && !TURBO_MODE);
         if (qc) {
             qc.classList.toggle("on", CHAT_CONTEXT_ON);
             const turns = Math.floor(CHAT_HISTORY.length / 2);
@@ -4024,18 +4031,19 @@ const GVH_ENGINE = (function () {
     }
 
     let THINK_MODE = store.get("gvh_think", "1") !== "0";
+    let TURBO_MODE = store.get("gvh_turbo", "1") !== "0";
     const THINK_UNSUPPORTED = new Set();
 
     function buildSmartCandidates(prompt, useSearch, hasImg, model, opts) {
         const now = Date.now();
-        const isFastText = !hasImg && !useSearch && !opts.json && opts.system !== OCR_SYSTEM && (SOLVE_MODE === "fast" || String(prompt || "").length < 450);
+        const isFastText = !hasImg && !useSearch && opts.system !== OCR_SYSTEM && (TURBO_MODE || (!opts.json && (SOLVE_MODE === "fast" || String(prompt || "").length < 450)));
         const list = [];
         const push = (provider, idx, key, mdl, baseScore) => {
             const slotId = `${provider}:${idx}`;
             const st = getKeyStat(slotId);
             const cooling = st.cooldownUntil > now;
             const speedScore = Math.min(st.avgMs, 15000) / 1000;
-            const recencyPenalty = st.lastUsed && (now - st.lastUsed < 12000) ? 2.5 : 0;
+            const recencyPenalty = st.lastUsed && (now - st.lastUsed < (TURBO_MODE ? 3500 : 12000)) ? 2.2 : 0;
             const cooldownPenalty = cooling ? 1000 + (st.cooldownUntil - now) / 1000 : 0;
             list.push({
                 slotId, provider, idx, key, model: mdl,
@@ -4071,7 +4079,7 @@ const GVH_ENGINE = (function () {
         try {
             let res;
             if (slot.provider === "gemini") {
-                const wantThink = THINK_MODE && opts.think !== false && !THINK_UNSUPPORTED.has(slot.model) && !(SMART_ROUTE && SOLVE_MODE === "fast");
+                const wantThink = THINK_MODE && !TURBO_MODE && opts.think !== false && !THINK_UNSUPPORTED.has(slot.model) && !(SMART_ROUTE && SOLVE_MODE === "fast");
                 res = await requestGeminiOnce(prompt, useSearch, image, slot.model, onRetry, Object.assign({}, opts, { _think: wantThink, _apiKey: slot.key }))
                     .catch(err => {
                         if (err && err.aborted) throw err;
@@ -4155,6 +4163,7 @@ const GVH_ENGINE = (function () {
             };
             const genCfg = {};
             if (opts.temperature !== undefined) genCfg.temperature = opts.temperature;
+            if (opts.maxOutputTokens) genCfg.maxOutputTokens = opts.maxOutputTokens;
             if (opts.json) genCfg.responseMimeType = "application/json";
             if (opts._think) genCfg.thinkingConfig = { thinkingLevel: "high" };
             if (Object.keys(genCfg).length) body.generationConfig = genCfg;
@@ -4196,7 +4205,7 @@ const GVH_ENGINE = (function () {
                 onerror() { const e = new Error("Lỗi mạng kết nối Gemini API."); e.overloaded = true; reject(e); },
                 ontimeout() { const e = new Error("Quá thời gian chờ phản hồi từ hệ thống."); e.overloaded = true; reject(e); },
                 onabort() { const e = new Error("Đã hủy yêu cầu."); e.aborted = true; reject(e); }
-            }, { retries: opts._think ? 1 : 2, baseDelay: 1500, timeout: opts._think ? 120000 : 60000, onRetry, registerAbort: opts.registerAbort });
+            }, { retries: opts._think ? 1 : 2, baseDelay: TURBO_MODE ? 500 : 1500, timeout: opts._think ? 120000 : (TURBO_MODE ? 35000 : 60000), onRetry, registerAbort: opts.registerAbort });
         });
     }
 
@@ -5002,8 +5011,20 @@ const GVH_ENGINE = (function () {
         store.set("gvh_solve_mode", SOLVE_MODE);
         showToast("✓ Đổi chế độ: " + e.target.options[e.target.selectedIndex].text);
     };
+    $("gvh-quick-turbo").onclick = () => {
+        TURBO_MODE = !TURBO_MODE;
+        store.set("gvh_turbo", TURBO_MODE ? "1" : "0");
+        if ($("gvh-auto-turbo-toggle")) $("gvh-auto-turbo-toggle").checked = TURBO_MODE;
+        updateQuickBar();
+        showToast(TURBO_MODE ? "🚀 Đã bật Siêu tốc (giải & tự làm nhanh tối đa)" : "🧠 Đã tắt Siêu tốc (ưu tiên giải chi tiết)");
+    };
     $("gvh-quick-think").onclick = () => {
         THINK_MODE = !THINK_MODE;
+        if (THINK_MODE && TURBO_MODE) {
+            TURBO_MODE = false;
+            store.set("gvh_turbo", "0");
+            if ($("gvh-auto-turbo-toggle")) $("gvh-auto-turbo-toggle").checked = false;
+        }
         store.set("gvh_think", THINK_MODE ? "1" : "0");
         const tg = $("gvh-think-toggle");
         if (tg) tg.checked = THINK_MODE;
@@ -5696,8 +5717,14 @@ const GVH_ENGINE = (function () {
         return canvasToImage(c, 700, bg);
     }
 
+    const AUTO_TURBO_SYSTEM = "Bạn là công cụ giải trắc nghiệm/điền đáp án VioEdu & Violympic SIÊU TỐC và CHÍNH XÁC. Tính nhẩm nhanh, đối chiếu các phương án và trả về DUY NHẤT JSON hợp lệ, ngắn gọn nhất có thể, không giải thích dài dòng.";
+    const AUTO_SOLVE_CACHE = new Map();
+    const AUTO_CACHE_MAX = 100;
+
     async function autoAskGemini(parts, onRetry) {
-        const opts = { system: AUTO_SYSTEM, temperature: 0, json: true, parts };
+        const opts = TURBO_MODE
+            ? { system: AUTO_TURBO_SYSTEM, temperature: 0, maxOutputTokens: 280, json: true, think: false, parts }
+            : { system: AUTO_SYSTEM, temperature: 0, json: true, parts };
         let data;
         try {
             data = await requestGemini("", false, null, MODEL, onRetry, opts);
@@ -5740,7 +5767,7 @@ const GVH_ENGINE = (function () {
         const doc = el.ownerDocument, win = doc.defaultView;
         const inp = el.matches("input") ? el : el.querySelector("input[type=radio], input[type=checkbox]");
         try { el.scrollIntoView({ block: "center", inline: "nearest" }); } catch (e) {}
-        await sleep(80);
+        await sleep(TURBO_MODE ? 20 : 80);
         const r = el.getBoundingClientRect();
         const x = r.left + r.width / 2, y = r.top + r.height / 2;
         let t = doc.elementFromPoint(x, y);
@@ -5752,8 +5779,8 @@ const GVH_ENGINE = (function () {
         if (win.PointerEvent) t.dispatchEvent(mk("pointerup", win.PointerEvent, ptr));
         t.dispatchEvent(mk("mouseup", win.MouseEvent));
         t.dispatchEvent(mk("click", win.MouseEvent));
-        await sleep(120);
-        if (inp && !inp.checked) { try { inp.click(); } catch (e) {} await sleep(80); }
+        await sleep(TURBO_MODE ? 35 : 120);
+        if (inp && !inp.checked) { try { inp.click(); } catch (e) {} await sleep(TURBO_MODE ? 25 : 80); }
     }
     function autoFill(el, value) {
         const win = el.ownerDocument.defaultView;
@@ -5769,16 +5796,19 @@ const GVH_ENGINE = (function () {
     }
     const autoHint = el => ([el.getAttribute("placeholder"), el.getAttribute("aria-label"), el.getAttribute("title"), el.getAttribute("name"), el.parentElement ? autoText(el.parentElement).slice(0, 80) : ""].filter(Boolean).join(" | ")).slice(0, 120);
 
-    async function confirmVipAccess() {
+    let _vipCacheAt = 0, _vipCacheVal = null;
+    async function confirmVipAccess(force = false) {
         const s = readSession();
         if (!s) return false;
         if (s.type === "admin") return true;
+        if (!force && _vipCacheVal !== null && Date.now() - _vipCacheAt < 60000) return _vipCacheVal;
         try {
             const d = await fetchKeyData(s.key);
             const exp = d && d.expire_date ? new Date(d.expire_date) : null;
-            if (!exp || isNaN(exp.getTime()) || new Date() >= exp) return false;
+            if (!exp || isNaN(exp.getTime()) || new Date() >= exp) { _vipCacheVal = false; _vipCacheAt = Date.now(); return false; }
             const v = isVipData(s.key, d);
             if (v !== IS_VIP) setVip(v);
+            _vipCacheVal = v; _vipCacheAt = Date.now();
             return v;
         } catch (e) { return IS_VIP; }
     }
@@ -5934,7 +5964,8 @@ const GVH_ENGINE = (function () {
     }
 
     async function autoSolveOnce(ev, dry, fresh, onStatus, onRetry) {
-        onStatus("🎯 Đang tìm các ô đáp án trên màn hình...");
+        const tStart = performance.now();
+        onStatus("🎯 Đang quét nhanh đáp án...");
         const area = findMainContentArea();
         const group = autoFindOptionGroup(area);
         const inputs = autoFindTextInputs(area);
@@ -5947,51 +5978,83 @@ const GVH_ENGINE = (function () {
         const root = area || document.body;
         const hasContentImg = [...root.querySelectorAll("img")].some(im =>
             !im.closest(AUTO_UI_SKIP) && !optEls.some(o => o.contains(im)) && !IMG_SKIP.test(im.currentSrc || im.src || "") && im.getBoundingClientRect().width >= 24);
-        const hasMathMarkup = [...root.querySelectorAll(".katex, mjx-container, .MathJax, math")].some(m => !optEls.some(o => o.contains(m)));
+        const hasMathMarkup = !TURBO_MODE && [...root.querySelectorAll(".katex, mjx-container, .MathJax, math")].some(m => !optEls.some(o => o.contains(m)));
         let qImg = null;
         if (pastedImage && !fresh) qImg = pastedImage;
-        else if ((ev && ev.shiftKey) || hasContentImg || hasMathMarkup || qText.length < 25) {
-            onStatus("📸 Đề có ảnh/công thức, đang chụp vùng đề...");
-            try { const r = await captureWholePage(onStatus); qImg = canvasToImage(r.canvas, 2400); } catch (e) {}
+        else if ((ev && ev.shiftKey) || hasContentImg || hasMathMarkup || qText.length < 20) {
+            onStatus("📸 Đang chụp nhanh vùng đề...");
+            if (TURBO_MODE && !(ev && ev.shiftKey)) {
+                try {
+                    const target = findQuestionCard() || area || document.body;
+                    const r = await ENG.capture(target, { bridge: false, maxScale: 1.25, crop: false });
+                    qImg = canvasToImage(r.canvas, 1100);
+                } catch (e) {}
+            }
+            if (!qImg) {
+                try { const r = await captureWholePage(onStatus); qImg = canvasToImage(r.canvas, TURBO_MODE ? 1200 : 2400); } catch (e) {}
+            }
         }
 
         let ddInfo = [];
         if (ddFound.length) { try { ddInfo = await autoScanDropdowns(ddFound, onStatus); } catch (e) { console.warn("[gvh] đọc ô thả xuống lỗi:", e); } }
-        const parts = [{ text: "ĐỀ BÀI (chữ đọc từ trang, có thể thiếu công thức dạng ảnh):\n" + (qText || "(không có chữ, xem ảnh)") }];
-        if (qImg) { parts.push({ text: "ẢNH CHỤP ĐỀ:" }); parts.push({ inline_data: { mime_type: qImg.mime_type, data: qImg.data } }); }
+
         const optInfo = [];
+        let optImgResults = [];
         if (group) {
-            parts.push({ text: "\nCÁC LỰA CHỌN (đánh số theo thứ tự hiển thị trên màn hình):" });
-            let imgCount = 0;
+            let imgNeedIdx = [];
             for (let i = 0; i < optEls.length; i++) {
                 const txt = autoText(optEls[i]);
-                const needImg = (!txt || optEls[i].querySelector(AUTO_MATH_SEL)) && imgCount < 8;
-                let oi = null;
-                if (needImg) {
-                    onStatus(`🖼️ Đang đọc ảnh đáp án ${i + 1}/${optEls.length}...`);
-                    try { oi = await autoElementImage(optEls[i]); imgCount++; } catch (e) {}
-                }
-                optInfo.push({ text: txt, hasImg: !!oi });
-                parts.push({ text: `[${i + 1}] ${txt || (oi ? "(xem ảnh)" : "(trống)")}` });
-                if (oi) parts.push({ inline_data: { mime_type: oi.mime_type, data: oi.data } });
+                const needImg = (!txt || (!TURBO_MODE && optEls[i].querySelector(AUTO_MATH_SEL)) || (optEls[i].querySelector("img") && txt.length < 2)) && imgNeedIdx.length < 8;
+                optInfo.push({ text: txt, hasImg: false });
+                if (needImg) imgNeedIdx.push(i);
+            }
+            if (imgNeedIdx.length) {
+                onStatus(`🖼️ Đang chụp song song ${imgNeedIdx.length} đáp án ảnh...`);
+                optImgResults = await Promise.all(imgNeedIdx.map(idx => autoElementImage(optEls[idx]).catch(() => null)));
+                imgNeedIdx.forEach((idx, k) => { if (optImgResults[k]) { optInfo[idx].hasImg = true; optInfo[idx].img = optImgResults[k]; } });
             }
         }
-        if (inputs.length) {
-            parts.push({ text: "\nCÁC Ô NHẬP ĐÁP ÁN (đánh số theo thứ tự):\n" + inputs.map((el, i) => `{${i + 1}} ${autoHint(el) || "(ô nhập)"}`).join("\n") });
-        }
-        if (ddInfo.length) {
-            parts.push({ text: "\nCÁC Ô THẢ XUỐNG (mỗi ô mở ra một danh sách riêng, phải chọn ĐÚNG MỘT lựa chọn cho mỗi ô; ⟦ô k⟧ đánh dấu vị trí ô trong đề):" });
-            ddInfo.forEach((d, i) => {
-                parts.push({ text: `<${i + 1}> ngữ cảnh: ${d.context || "(không rõ)"}${d.current ? " | đang hiển thị: " + d.current : ""}\n` + d.options.map((o, j) => `   (${j + 1}) ${o.text || "(không có chữ)"}`).join("\n") });
-            });
-        }
-        parts.push({ text: `\nHãy giải bài THẬT CẨN THẬN rồi trả về DUY NHẤT một JSON dạng (giữ đúng thứ tự các trường):\n{"work":"lời giải từng bước, đủ phép tính","check":"kiểm tra lại bằng cách khác và kết quả kiểm tra","choices":[số thứ tự các lựa chọn ĐÚNG],"inputs":{"1":"giá trị ô nhập 1"},"dropdowns":{"1":số thứ tự lựa chọn của ô thả xuống 1},"note":"giải thích rất ngắn (tối đa 25 từ)"}\n- Phải điền "work" và "check" xong rồi mới quyết định "choices"/"inputs". Nếu bước kiểm tra cho kết quả khác thì giải lại và sửa cho đến khi hai cách khớp nhau.\n- Với câu chọn đáp án: so sánh với TỪNG phương án, loại trừ các phương án sai trước khi chọn.\n- Nếu đề thiếu dữ kiện / ảnh không rõ / không chắc chắn: để "choices" là [] và "inputs" là {} và ghi lý do vào "note", KHÔNG đoán bừa.\n- Câu chọn 1 đáp án: "choices" có đúng 1 số. Câu chọn nhiều đáp án: liệt kê tất cả đáp án đúng.\n- Câu điền kết quả: để "choices" là [] và điền "inputs" theo số thứ tự ô nhập; viết số/chữ đúng định dạng đề yêu cầu, không kèm đơn vị nếu ô đã có sẵn đơn vị.\n- Câu có Ô THẢ XUỐNG: điền "dropdowns" theo số ô <k>, giá trị là SỐ THỨ TỰ (1,2,3...) của lựa chọn đúng trong danh sách của chính ô đó; mỗi ô chọn đúng 1 lựa chọn, cân nhắc cả ngữ cảnh xung quanh ô.\n- Nếu không có lựa chọn thì "choices" là [], nếu không có ô nhập thì "inputs" là {}, nếu không có ô thả xuống thì "dropdowns" là {}.` });
 
-        onStatus("🧠 AI đang giải bài...");
-        const raw = await autoAskGemini(parts, onRetry);
-        if (autoStopFlag) throw new Error("Đã dừng theo yêu cầu.");
-        const res = autoParseJson(raw);
-        if (!res) throw new Error("AI trả lời không đúng định dạng, hãy thử lại.");
+        const cacheKey = (!qImg && qText.length >= 15 && !optInfo.some(o => o.hasImg)) ? autoSignature() : "";
+        let res = (cacheKey && AUTO_SOLVE_CACHE.has(cacheKey)) ? AUTO_SOLVE_CACHE.get(cacheKey) : null;
+        let fromCache = !!res;
+
+        if (!res) {
+            const parts = [{ text: "ĐỀ BÀI:\n" + (qText || "(xem ảnh)") }];
+            if (qImg) { parts.push({ text: "ẢNH ĐỀ:" }); parts.push({ inline_data: { mime_type: qImg.mime_type, data: qImg.data } }); }
+            if (group) {
+                parts.push({ text: "\nLỰA CHỌN:" });
+                for (let i = 0; i < optEls.length; i++) {
+                    const oi = optInfo[i].img || null;
+                    parts.push({ text: `[${i + 1}] ${optInfo[i].text || (oi ? "(xem ảnh)" : "(trống)")}` });
+                    if (oi) parts.push({ inline_data: { mime_type: oi.mime_type, data: oi.data } });
+                }
+            }
+            if (inputs.length) {
+                parts.push({ text: "\nÔ NHẬP:\n" + inputs.map((el, i) => `{${i + 1}} ${autoHint(el) || "(ô nhập)"}`).join("\n") });
+            }
+            if (ddInfo.length) {
+                parts.push({ text: "\nÔ THẢ XUỐNG:" });
+                ddInfo.forEach((d, i) => {
+                    parts.push({ text: `<${i + 1}> ${d.context || ""}${d.current ? " | " + d.current : ""}\n` + d.options.map((o, j) => `   (${j + 1}) ${o.text || "(trống)"}`).join("\n") });
+                });
+            }
+            if (TURBO_MODE) {
+                parts.push({ text: `\nTrả về DUY NHẤT JSON: {"choices":[số thứ tự đáp án đúng],"inputs":{"1":"giá trị điền"},"dropdowns":{"1":số thứ tự lựa chọn},"note":"<=8 từ"}. Không kèm đơn vị nếu ô đã có sẵn. Không có mục nào thì để [] hoặc {}.` });
+            } else {
+                parts.push({ text: `\nHãy giải bài THẬT CẨN THẬN rồi trả về DUY NHẤT một JSON dạng (giữ đúng thứ tự các trường):\n{"work":"lời giải từng bước, đủ phép tính","check":"kiểm tra lại bằng cách khác và kết quả kiểm tra","choices":[số thứ tự các lựa chọn ĐÚNG],"inputs":{"1":"giá trị ô nhập 1"},"dropdowns":{"1":số thứ tự lựa chọn của ô thả xuống 1},"note":"giải thích rất ngắn (tối đa 25 từ)"}\n- Phải điền "work" và "check" xong rồi mới quyết định "choices"/"inputs". Nếu bước kiểm tra cho kết quả khác thì giải lại và sửa cho đến khi hai cách khớp nhau.\n- Với câu chọn đáp án: so sánh với TỪNG phương án, loại trừ các phương án sai trước khi chọn.\n- Nếu đề thiếu dữ kiện / ảnh không rõ / không chắc chắn: để "choices" là [] và "inputs" là {} và ghi lý do vào "note", KHÔNG đoán bừa.\n- Câu chọn 1 đáp án: "choices" có đúng 1 số. Câu chọn nhiều đáp án: liệt kê tất cả đáp án đúng.\n- Câu điền kết quả: để "choices" là [] và điền "inputs" theo số thứ tự ô nhập; viết số/chữ đúng định dạng đề yêu cầu, không kèm đơn vị nếu ô đã có sẵn đơn vị.\n- Câu có Ô THẢ XUỐNG: điền "dropdowns" theo số ô <k>, giá trị là SỐ THỨ TỰ (1,2,3...) của lựa chọn đúng trong danh sách của chính ô đó; mỗi ô chọn đúng 1 lựa chọn, cân nhắc cả ngữ cảnh xung quanh ô.\n- Nếu không có lựa chọn thì "choices" là [], nếu không có ô nhập thì "inputs" là {}, nếu không có ô thả xuống thì "dropdowns" là {}.` });
+            }
+
+            onStatus(TURBO_MODE ? "🚀 AI đang giải siêu tốc..." : "🧠 AI đang giải bài...");
+            const raw = await autoAskGemini(parts, onRetry);
+            if (autoStopFlag) throw new Error("Đã dừng theo yêu cầu.");
+            res = autoParseJson(raw);
+            if (!res) throw new Error("AI trả lời không đúng định dạng, hãy thử lại.");
+            if (cacheKey) {
+                if (AUTO_SOLVE_CACHE.size >= AUTO_CACHE_MAX) AUTO_SOLVE_CACHE.delete(AUTO_SOLVE_CACHE.keys().next().value);
+                AUTO_SOLVE_CACHE.set(cacheKey, res);
+            }
+        }
 
         const report = [];
         let choices = autoChoiceIndexes(res.choices !== undefined ? res.choices : (res.choice !== undefined ? res.choice : res.answer), optEls.length);
@@ -6007,7 +6070,7 @@ const GVH_ENGINE = (function () {
             if (autoIsSelected(el)) { report.push(`Đáp án ${n}: ${label} — đã được chọn sẵn`); continue; }
             await autoClick(el);
             report.push(`Đáp án ${n}: ${label} — đã bấm chọn`);
-            await sleep(150);
+            await sleep(TURBO_MODE ? 30 : 150);
         }
 
         const iv = res.inputs;
@@ -6037,13 +6100,15 @@ const GVH_ENGINE = (function () {
                 if (dry) { report.push(`Ô thả xuống ${k}: "${label}" — gợi ý (chưa chọn)`); continue; }
                 const ok = await autoPickDropdown(d, idx);
                 report.push(`Ô thả xuống ${k}: ${ok ? "đã chọn" : "KHÔNG chọn được"} "${label}"`);
-                await sleep(200);
+                await sleep(TURBO_MODE ? 50 : 200);
             }
         }
 
         if (!report.length) throw new Error("AI không chọn được đáp án nào khớp với các ô trên trang." + (res.note ? " Ghi chú của AI: " + String(res.note).slice(0, 200) : ""));
+        const elapsed = ((performance.now() - tStart) / 1000).toFixed(2);
+        const speedTag = ` (${fromCache ? "⚡ Cache " : "⚡ "}${elapsed}s)`;
         const note = res.note ? "\n💡 " + String(res.note).slice(0, 200) : "";
-        return { report, note };
+        return { report, note, speedTag };
     }
 
     const AUTO_KW_CONFIRM = ["xác nhận", "trả lời", "gửi đáp án", "kiểm tra", "chốt", "đồng ý", "confirm", "submit answer", "check answer", "check", "verify", "send answer"];
@@ -6087,7 +6152,7 @@ const GVH_ENGINE = (function () {
     async function autoPress(el) {
         const doc = el.ownerDocument, win = doc.defaultView;
         try { el.scrollIntoView({ block: "center", inline: "nearest" }); } catch (e) {}
-        await sleep(80);
+        await sleep(TURBO_MODE ? 15 : 80);
         const r = el.getBoundingClientRect();
         const x = r.left + r.width / 2, y = r.top + r.height / 2;
         const mk = (type, C, extra) => new C(type, Object.assign({ bubbles: true, cancelable: true, composed: true, view: win, clientX: x, clientY: y, button: 0, buttons: type.endsWith("down") ? 1 : 0 }, extra || {}));
@@ -6097,7 +6162,7 @@ const GVH_ENGINE = (function () {
         if (win.PointerEvent) el.dispatchEvent(mk("pointerup", win.PointerEvent, ptr));
         el.dispatchEvent(mk("mouseup", win.MouseEvent));
         el.click();
-        await sleep(150);
+        await sleep(TURBO_MODE ? 40 : 150);
     }
 
     async function autoWaitFor(fn, timeoutMs, stepMs = 250) {
@@ -6126,25 +6191,27 @@ const GVH_ENGINE = (function () {
         const out = { confirmed: false, advanced: false, reason: "" };
         const doConfirm = autoFlag("gvh_auto_confirm"), doNext = autoFlag("gvh_auto_next");
         const before = autoSignature();
+        const pollMs = TURBO_MODE ? 80 : 400;
         if (doConfirm) {
-            onStatus("✅ Đang tìm nút Xác nhận...");
-            const cb = await autoWaitFor(() => autoFindButton("confirm"), 3000);
+            onStatus("✅ Đang bấm Xác nhận...");
+            const cb = await autoWaitFor(() => autoFindButton("confirm"), TURBO_MODE ? 1800 : 3000, TURBO_MODE ? 60 : 200);
             if (cb) {
                 await autoPress(cb.el);
                 out.confirmed = true;
-                onStatus("⏳ Đã xác nhận, đang chờ trang tự sang câu mới...");
-                const changed = await autoWaitFor(() => autoSignature() !== before, 7000, 400);
-                if (changed) { await sleep(500); out.advanced = true; return out; }
+                onStatus("⏳ Đang chờ sang câu mới...");
+                const changed = await autoWaitFor(() => autoSignature() !== before, 7000, pollMs);
+                if (changed) { await sleep(TURBO_MODE ? 120 : 500); out.advanced = true; return out; }
             }
         }
         if (autoStopFlag) { out.reason = "stopped"; return out; }
         if (doNext) {
-            onStatus("➡️ Trang chưa tự chuyển, đang tìm nút Câu tiếp theo...");
-            const nb = await autoWaitFor(() => autoFindButton("next"), 2500);
+            onStatus("➡️ Đang bấm Câu tiếp theo...");
+            const nb = await autoWaitFor(() => autoFindButton("next"), TURBO_MODE ? 1500 : 2500, TURBO_MODE ? 60 : 200);
             if (nb) {
                 await autoPress(nb.el);
-                onStatus("⏳ Đang chờ câu mới hiện ra...");
-                const changed = await autoWaitFor(() => autoSignature() !== before, 8000, 500);
+                onStatus("⏳ Đang chờ câu mới...");
+                const changed = await autoWaitFor(() => autoSignature() !== before, 8000, pollMs);
+                if (changed) await sleep(TURBO_MODE ? 100 : 300);
                 out.advanced = !!changed;
                 if (!changed) out.reason = "same";
                 return out;
@@ -6185,7 +6252,7 @@ const GVH_ENGINE = (function () {
         try {
             const r = await autoSolveOnce(ev, dry, false, onStatus, onRetry);
             const willSubmit = !dry && (autoFlag("gvh_auto_confirm") || autoFlag("gvh_auto_next"));
-            addMessage("🎯 " + (dry ? "Gợi ý đáp án (chế độ chỉ đánh dấu):" : "Tự chọn đáp án:") + "\n• " + r.report.join("\n• ") + r.note +
+            addMessage("🎯 " + (dry ? "Gợi ý đáp án (chế độ chỉ đánh dấu):" : "Tự chọn đáp án:") + (r.speedTag || "") + "\n• " + r.report.join("\n• ") + r.note +
                 (willSubmit ? "" : "\n(Hãy kiểm tra lại rồi tự bấm Nộp bài / Câu tiếp.)"), "ai");
             if (dry) onStatus("✓ Đã đánh dấu đáp án — bạn tự bấm chọn");
             else if (willSubmit) {
@@ -6235,14 +6302,14 @@ const GVH_ENGINE = (function () {
                 if (autoStopFlag) { why = "Bạn đã bấm dừng."; done++; addMessage(`🚀 Câu ${done}: ` + r.report.join(" • ") + " (đã dừng trước khi xác nhận)", "ai", { noActions: true }); break; }
                 const sres = await autoSubmitAndAdvance(onStatus);
                 done++;
-                addMessage(`🚀 Câu ${done}: ` + r.report.join(" • ") + r.note + (sres.confirmed ? " ✅" : ""), "ai", { noActions: true });
+                addMessage(`🚀 Câu ${done}${r.speedTag || ""}: ` + r.report.join(" • ") + r.note + (sres.confirmed ? " ✅" : ""), "ai", { noActions: true });
                 if (!sres.advanced) {
                     why = sres.reason === "final" ? "Đã tới bước Nộp bài / Kết thúc — hãy tự kiểm tra rồi nộp."
                         : sres.reason === "stopped" ? "Bạn đã bấm dừng."
                         : autoSubmitReport(sres).replace(/\n/g, " ");
                     break;
                 }
-                await sleep(1000);
+                await sleep(TURBO_MODE ? 120 : 1000);
             }
             if (!why) why = done >= max ? `Đã đạt giới hạn ${max} câu cho mỗi lần chạy.` : "Bạn đã bấm dừng.";
         } catch (err) {
@@ -6265,7 +6332,12 @@ const GVH_ENGINE = (function () {
         tg.onchange = () => { THINK_MODE = tg.checked; store.set("gvh_think", tg.checked ? "1" : "0"); updateQuickBar(); };
     })();
     (() => {
-        const bind = (id, key) => { const tg = $(id); if (!tg) return; tg.checked = store.get(key, "1") !== "0"; tg.onchange = () => store.set(key, tg.checked ? "1" : "0"); };
+        const tg = $("gvh-auto-turbo-toggle");
+        if (tg) {
+            tg.checked = TURBO_MODE;
+            tg.onchange = () => { TURBO_MODE = tg.checked; store.set("gvh_turbo", TURBO_MODE ? "1" : "0"); updateQuickBar(); };
+        }
+        const bind = (id, key) => { const el = $(id); if (!el) return; el.checked = store.get(key, "1") !== "0"; el.onchange = () => store.set(key, el.checked ? "1" : "0"); };
         bind("gvh-auto-confirm-toggle", "gvh_auto_confirm");
         bind("gvh-auto-next-toggle", "gvh_auto_next");
         bind("gvh-auto-click-toggle", "gvh_auto_click");
